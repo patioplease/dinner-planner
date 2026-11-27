@@ -205,8 +205,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=12"></script>
-<script src="shim.js?v=12"></script>
+<script src="config.js?v=13"></script>
+<script src="shim.js?v=13"></script>
 <script>
 (function () {
   'use strict';
@@ -321,7 +321,7 @@
   }
 
   var SHOPS = ['Aldi', 'Lidl', 'Tesco', "Sainsbury's", 'Asda', 'Morrisons', 'M&S', 'Waitrose', 'Co-op', 'Iceland', 'Ocado', 'Farmfoods', 'Home Bargains', 'B&M', 'Costco', 'Booths', 'Spar', 'Budgens', 'Londis', 'Whole Foods'];
-  var NAV = [['week', 'Plan', 'home'], ['shop', 'Shopping', 'cart'], ['recipes', 'Recipes', 'grid'], ['family', 'Family', 'people'], ['me', 'Me', 'user']];
+  var NAV = [['week', 'Plan', 'home'], ['shop', 'Shopping', 'cart'], ['recipes', 'Recipes', 'grid'], ['family', 'Friends', 'people'], ['me', 'Me', 'user']];
   var state = { viewPortions: {}, editPeople: false, feed: null, feedErr: '', feedBusy: false, view: 'week', detail: null, shop: 'M&S', dinners: 5, portions: 2, favs: new Set(), filter: 'all',
     busy: false, photoBusy: null, photoMsg: '', photoSlug: null, loadedProfile: false, status: '', statusErr: false, sync: '', navigated: false };
   var profile = { notes: [] };
@@ -393,6 +393,7 @@
   function parseHash() {
     var x = (location.hash || '').slice(1);
     if (x.indexOf('r-') === 0 && x.length > 2) return { detail: x.slice(2) };
+    if (x === 'friends') return { view: 'family' };
     if (['recipes', 'diary', 'shop', 'me', 'week', 'family'].indexOf(x) >= 0) return { view: x };
     return {};
   }
@@ -607,7 +608,7 @@
     var findBtn = h('button', { type: 'button', class: 'tool', onclick: function () { fillPhotos(true); } }, finder.running ? 'Finding photos...' : 'Find photos for ' + missing + ' recipe' + (missing === 1 ? '' : 's'));
     findBtn.disabled = finder.running || !missing || !has;
     var kids = [
-      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Settings' }), h('span', { class: 'muted', text: 'v12 · ' + nRec + ' recipes · ' + nPhoto + ' with photos · library ' + ((window.dinner && window.dinner.libVersion && window.dinner.libVersion()) || 'none') })),
+      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Settings' }), h('span', { class: 'muted', text: 'v13 · ' + nRec + ' recipes · ' + nPhoto + ' with photos · library ' + ((window.dinner && window.dinner.libVersion && window.dinner.libVersion()) || 'none') })),
       h('p', { class: 'muted', text: has ? 'Your API key is saved on this phone only.' : 'Planning and photos use your own Anthropic API key. It stays on this phone.' }),
       keyForm,
       h('p', { class: 'muted', text: 'Model' }), modelForm,
@@ -1114,7 +1115,7 @@
     var row = { family: me.code, person: me.name, slug: slugKey, dish: next.name || prev.name || slugKey, action: ev.action, stars: ev.stars || next.stars || null };
     fetch(c.supabaseUrl.replace(/\/$/, '') + '/rest/v1/activity', { method: 'POST', headers: Object.assign(famHeaders(c), { Prefer: 'return=minimal' }), body: JSON.stringify(row) })
       .then(function (r) { if (!r.ok) throw new Error(r.status); state.feed = null; })
-      .catch(function () { state.feedErr = "Couldn't share that with the family just now."; });
+      .catch(function () { state.feedErr = "Couldn't share that with your friends just now."; });
   }
   async function loadFeed() {
     var c = famCfg(), me = famMe();
@@ -1124,7 +1125,7 @@
       var r = await fetch(c.supabaseUrl.replace(/\/$/, '') + '/rest/v1/activity?select=*&order=created_at.desc&limit=100&family=eq.' + encodeURIComponent(me.code), { headers: famHeaders(c) });
       if (!r.ok) throw new Error(r.status);
       state.feed = await r.json();
-    } catch (e) { state.feedErr = "Couldn't load the family feed. Check your connection and try again."; }
+    } catch (e) { state.feedErr = "Couldn't load the friends feed. Check your connection and try again."; }
     state.feedBusy = false; render();
   }
   function ago(iso) {
@@ -1137,18 +1138,18 @@
   function familySetup() {
     var me = famMe();
     var nameIn = h('input', { type: 'text', id: 'fam-name', value: me.name || '', placeholder: 'Your name, e.g. Reuben', 'aria-label': 'Your name', autocomplete: 'off' });
-    var codeIn = h('input', { type: 'text', id: 'fam-code', value: me.code || '', placeholder: 'Family code, e.g. harrison-kitchen', 'aria-label': 'Family code', autocomplete: 'off', autocapitalize: 'off' });
+    var codeIn = h('input', { type: 'text', id: 'fam-code', value: me.code || '', placeholder: 'Friends code, e.g. harrison', 'aria-label': 'Friends code', autocomplete: 'off', autocapitalize: 'off' });
     return h('form', { class: 'fam-form', onsubmit: function (ev) {
       ev.preventDefault();
       var n = nameIn.value.trim().slice(0, 24), cd = codeIn.value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
-      if (!n || cd.length < 6) { state.feedErr = 'Add your name and a family code of at least 6 letters or numbers.'; render(); return; }
+      if (!n || cd.length < 6) { state.feedErr = 'Add your name and a friends code of at least 6 letters or numbers.'; render(); return; }
       lsSet('dinner-family', JSON.stringify({ name: n, code: cd })); state.feed = null; state.feedErr = ''; loadFeed();
-    } }, h('p', { class: 'muted', text: 'Everyone in the family uses the same family code. Share it with them along with the app link.' }), nameIn, codeIn, h('button', { type: 'submit', class: 'go' }, 'Join family'));
+    } }, h('p', { class: 'muted', text: 'Everyone in your group uses the same friends code. Share it with them along with the app link.' }), nameIn, codeIn, h('button', { type: 'submit', class: 'go' }, 'Join friends'));
   }
   function familyView() {
     var wrap = h('div', { class: 'stack' }), c = famCfg(), me = famMe();
-    wrap.append(h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Family' }), me.code ? h('span', { class: 'muted', text: me.name + ' · ' + me.code }) : null));
-    if (!c) { wrap.append(h('div', { class: 'empty' }, h('h2', { text: 'Family sharing is almost ready' }), h('p', { text: "It needs a free online database to share cooking between phones. Once it's set up, you'll see here what everyone is cooking and rating." }))); return wrap; }
+    wrap.append(h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Friends' }), me.code ? h('span', { class: 'muted', text: me.name + ' · ' + me.code }) : null));
+    if (!c) { wrap.append(h('div', { class: 'empty' }, h('h2', { text: 'Friends sharing is almost ready' }), h('p', { text: "It needs a free online database to share cooking between phones. Once it's set up, you'll see here what everyone is cooking and rating." }))); return wrap; }
     if (!me.code || !me.name) { wrap.append(familySetup()); if (state.feedErr) wrap.append(h('p', { class: 'status err', text: state.feedErr })); return wrap; }
     if (state.feed === null && !state.feedBusy && !state.feedErr) setTimeout(loadFeed, 0);
     var feed = state.feed || [];
@@ -1157,12 +1158,12 @@
     var agg = {}; Object.keys(latest).forEach(function (k) { var e = latest[k]; (agg[e.slug] = agg[e.slug] || { slug: e.slug, dish: e.dish, sum: 0, n: 0 }); agg[e.slug].sum += e.stars; agg[e.slug].n++; });
     var top = Object.keys(agg).map(function (k) { return agg[k]; }).sort(function (a, b) { return b.sum / b.n - a.sum / a.n || b.n - a.n; }).slice(0, 10);
     if (top.length) {
-      var strip = h('div', { class: 'favs', role: 'list', 'aria-label': 'Family favourites' });
+      var strip = h('div', { class: 'favs', role: 'list', 'aria-label': 'Friends favourites' });
       top.forEach(function (t) {
         var m = Object.assign({ name: t.dish }, meals.get(t.slug) || {}, { slug: t.slug });
         strip.append(h('button', { type: 'button', class: 'pbtn fav', 'aria-label': t.dish + ', ' + (t.sum / t.n).toFixed(1) + ' stars', onclick: function () { if (meals.has(t.slug)) openDetail(t.slug); } }, poster(m), h('span', { class: 'fav-stars', text: '★ ' + (t.sum / t.n).toFixed(1) })));
       });
-      wrap.append(h('div', null, h('p', { class: 'muted', text: 'Family favourites' }), strip));
+      wrap.append(h('div', null, h('p', { class: 'muted', text: 'Friends favourites' }), strip));
     }
     var head = h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Recent activity' }), h('button', { type: 'button', class: 'link', onclick: function () { state.feed = null; loadFeed(); } }, state.feedBusy ? 'Loading...' : 'Refresh'));
     wrap.append(head);
@@ -1180,7 +1181,7 @@
           h('p', { class: 'muted' }, (e.stars ? h('span', { class: 'gold', text: starsText(e.stars) + '  ' }) : null), document.createTextNode(ago(e.created_at)))))));
     });
     wrap.append(list);
-    wrap.append(h('button', { type: 'button', class: 'link', onclick: function () { lsSet('dinner-family', '{}'); state.feed = null; render(); } }, 'Change name or family'));
+    wrap.append(h('button', { type: 'button', class: 'link', onclick: function () { lsSet('dinner-family', '{}'); state.feed = null; render(); } }, 'Change name or friends code'));
     return wrap;
   }
 
