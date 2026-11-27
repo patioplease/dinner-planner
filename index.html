@@ -1,0 +1,865 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dinner Planner</title>
+<meta name="theme-color" content="#1F252D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dinner">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font-family: Inter, system-ui, sans-serif; }
+  [hidden] { display: none !important; }
+  img { max-width: 100%; }
+  /* Layout: a film-diary app for dinners. Dark slate, serif titles, 2:3 recipe posters in grids, star ratings, a diary, bottom tab bar. */
+  :root {
+    --bg: #14181C;
+    --bar: #1F252D;
+    --card: #1B2128;
+    --line: #2C3540;
+    --fg: #E6EDF3;
+    --muted: #8D9BAA;
+    --green: #00E054;
+    --on-green: #07140B;
+    --orange: #FF8000;
+    --blue: #40BCF4;
+    --danger: #FF6B5A;
+    --focus: #7FC8FF;
+    --serif: 'Source Serif 4', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+    --text: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #F3F5F7; --bar: #FFFFFF; --card: #FFFFFF; --line: #D8DFE6; --fg: #14181C; --muted: #5A6A7A;
+      --green: #0B8F3E; --on-green: #FFFFFF; --orange: #D45F00; --blue: #0E7FB0; --danger: #C23B2C; --focus: #1B6FD1;
+      color-scheme: light;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #F3F5F7; --bar: #FFFFFF; --card: #FFFFFF; --line: #D8DFE6; --fg: #14181C; --muted: #5A6A7A;
+    --green: #0B8F3E; --on-green: #FFFFFF; --orange: #D45F00; --blue: #0E7FB0; --danger: #C23B2C; --focus: #1B6FD1;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.5 var(--text); padding-bottom: 96px; margin: 0; }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); background: var(--bar); z-index: 30; }
+  button, input { font: inherit; color: inherit; }
+  button { -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  h1, h2, h3, h4, p { margin: 0; }
+  .wrap { max-width: 640px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); min-width: 0; }
+  .top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--bar); border-bottom: 1px solid var(--line); }
+  .top .wrap { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 52px; padding-top: 12px; padding-bottom: 10px; }
+  .brand { font: 700 21px/1 var(--serif); letter-spacing: -0.01em; }
+  .date { color: var(--muted); font-size: 13px; }
+  main { padding-top: 18px; }
+  .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
+  .stack > * { min-width: 0; }
+  .sec { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  .cap { font: 600 11px var(--text); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .sec .more { font-size: 13px; color: var(--blue); }
+  .muted { color: var(--muted); }
+  .sync { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; color: var(--muted); font-size: 14px; margin-bottom: 16px; }
+
+  /* poster */
+  .poster { position: relative; aspect-ratio: 2 / 3; border-radius: 4px; overflow: hidden; container-type: inline-size; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.14); color: #fff; width: 100%; }
+  .p-tag { position: absolute; top: 8%; left: 9%; right: 9%; font: 600 8px var(--text); font-size: 7.5cqw; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.75; }
+  .p-title { position: absolute; left: 9%; right: 9%; bottom: 8%; font: 600 13px/1.12 var(--serif); font-size: 11.5cqw; text-wrap: balance; overflow-wrap: anywhere; }
+  .p-init { display: none; position: absolute; inset: 0; place-items: center; font: 600 30px var(--serif); font-size: 46cqw; }
+  .poster.sm .p-tag, .poster.sm .p-title { display: none; }
+  .poster.sm .p-init { display: grid; }
+  .pbtn { display: block; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; min-width: 0; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
+  @media (min-width: 560px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .pmeta { display: flex; align-items: center; gap: 6px; min-height: 22px; padding-top: 6px; }
+  .ico { display: inline-block; width: 1em; height: 1em; line-height: 0; flex: none; }
+  .ico svg { width: 100%; height: 100%; display: block; }
+  .stars { display: inline-flex; color: var(--green); font-size: 12px; gap: 1px; }
+  .heart { color: var(--orange); font-size: 13px; }
+  .eye { color: var(--green); font-size: 13px; }
+
+  /* controls */
+  .scroller { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+  .scroller::-webkit-scrollbar { display: none; }
+  .chip { flex: none; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); background: var(--card); border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 14px; }
+  .chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .steppers { display: flex; gap: 28px; flex-wrap: wrap; }
+  .stepper { display: flex; align-items: center; gap: 10px; }
+  .step { width: 44px; height: 44px; border-radius: 4px; border: 1px solid var(--line); background: var(--card); font-size: 20px; cursor: pointer; line-height: 1; }
+  .val { min-width: 2ch; text-align: center; font: 700 20px var(--serif); font-variant-numeric: tabular-nums; }
+  .favs { display: flex; gap: 10px; overflow-x: auto; padding: 4px 4px 6px 0; scrollbar-width: none; }
+  .favs::-webkit-scrollbar { display: none; }
+  .fav { flex: none; width: 76px; position: relative; }
+  .fav .poster { outline: 2px solid transparent; outline-offset: 2px; }
+  .fav[aria-pressed="true"] .poster { outline-color: var(--green); }
+  .fav .tick { display: none; position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 50%; background: var(--green); color: var(--on-green); font-size: 14px; place-items: center; }
+  .fav[aria-pressed="true"] .tick { display: grid; }
+  .go { width: 100%; min-height: 54px; border: 0; border-radius: 4px; background: var(--green); color: var(--on-green); font: 700 14px var(--text); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
+  .go:disabled { opacity: 0.5; cursor: progress; }
+  .status-row { display: flex; align-items: center; gap: 12px; min-height: 22px; flex-wrap: wrap; }
+  .status { color: var(--muted); font-size: 14px; }
+  .status.err { color: var(--danger); }
+  .link { background: none; border: 0; padding: 8px 0; text-decoration: underline; cursor: pointer; color: var(--blue); }
+
+  /* rows */
+  .rows { display: grid; }
+  .row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 20px; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); width: 100%; background: none; border-left: 0; border-right: 0; border-top: 0; text-align: left; cursor: pointer; }
+  .row h3 { font: 600 19px/1.2 var(--serif); }
+  .row p { color: var(--muted); font-size: 14px; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .row .chev { color: var(--muted); font-size: 20px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .tag { font: 600 10px var(--text); letter-spacing: 0.08em; text-transform: uppercase; padding: 3px 7px; border-radius: 3px; background: var(--line); color: var(--fg); }
+  .tag.early { background: var(--orange); color: #1A0D00; }
+  .note { color: var(--muted); }
+
+  /* empty */
+  .empty { border: 1px dashed var(--line); border-radius: 6px; padding: 26px 18px; }
+  .empty h2 { font: 600 22px var(--serif); margin-bottom: 6px; }
+  .empty p { color: var(--muted); }
+
+  /* detail */
+  .back { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 0; background: none; border: 0; color: var(--blue); cursor: pointer; font-weight: 600; }
+  .back .ico { font-size: 22px; }
+  .d-head { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: end; }
+  .d-head h1 { font: 700 28px/1.1 var(--serif); letter-spacing: -0.01em; text-wrap: balance; overflow-wrap: anywhere; }
+  .d-meta { color: var(--muted); font-size: 14px; margin-top: 8px; }
+  .blurb { font: 500 17px/1.45 var(--serif); }
+  .backdrop { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 6px; display: block; background: var(--card); }
+  .photo-tools { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .poster.has-photo .p-init { display: none !important; }
+  .actions { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--bar); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .act { display: grid; justify-items: center; gap: 4px; padding: 12px 6px 10px; min-height: 68px; background: none; border: 0; border-left: 1px solid var(--line); cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .act:first-child { border-left: 0; }
+  .act .ico { font-size: 26px; }
+  .act[aria-pressed="true"].cook { color: var(--green); }
+  .act[aria-pressed="true"].love { color: var(--orange); }
+  .act[aria-pressed="true"].nope { color: var(--danger); }
+  .rate-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--bar); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; flex-wrap: wrap; }
+  .starrate { display: flex; }
+  .starbtn { width: 44px; height: 44px; background: none; border: 0; color: var(--line); font-size: 30px; cursor: pointer; display: grid; place-items: center; padding: 0; }
+  .starbtn.on { color: var(--green); }
+  .tool { min-height: 44px; padding: 0 14px; border-radius: 4px; border: 1px solid var(--line); background: var(--card); cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
+  .tool .ico { font-size: 18px; }
+  .recipe ul, .recipe ol { margin: 10px 0 0; padding-left: 22px; display: grid; gap: 8px; }
+  .recipe ol li::marker { color: var(--muted); font-weight: 600; }
+  .recipe strong { font-weight: 700; color: var(--fg); }
+
+  /* aisles */
+  .aisle { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  .aisle h3 { font: 600 18px var(--serif); padding: 12px 0 4px; }
+  .aisle label { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+  .aisle input { width: 22px; height: 22px; accent-color: var(--green); flex: none; }
+  .aisle input:checked + span { color: var(--muted); text-decoration: line-through; }
+
+  /* diary */
+  .month { font: 600 11px var(--text); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding: 14px 0 6px; border-bottom: 1px solid var(--line); }
+  .entry { display: grid; grid-template-columns: 44px 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .e-day { text-align: center; line-height: 1.1; }
+  .e-day b { display: block; font: 600 24px var(--serif); }
+  .e-day span { font: 600 10px var(--text); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .entry h3 { font: 600 17px/1.2 var(--serif); text-align: left; background: none; border: 0; padding: 0; cursor: pointer; }
+  .entry .x { min-height: 44px; padding: 0 6px; background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 13px; }
+
+  /* me */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 6px; background: var(--bar); }
+  .stat { padding: 14px 8px; text-align: center; border-left: 1px solid var(--line); }
+  .stat:first-child { border-left: 0; }
+  .stat b { display: block; font: 700 26px var(--serif); font-variant-numeric: tabular-nums; }
+  .notes { list-style: none; margin: 0; padding: 0; }
+  .notes li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .notes li span { min-width: 0; overflow-wrap: anywhere; }
+  .notes li button { flex: none; min-height: 44px; padding: 0 8px; background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; }
+  .add { display: flex; gap: 8px; margin-top: 12px; }
+  .add input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); }
+  .add button { min-height: 44px; padding: 0 16px; border-radius: 4px; border: 0; background: var(--fg); color: var(--bg); font-weight: 700; cursor: pointer; }
+
+  /* tab bar */
+  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--bar); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .nav .wrap { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .nav button { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 58px; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 11px; font-weight: 600; }
+  .nav button .ico { font-size: 24px; }
+  .nav button[aria-current="page"] { color: var(--green); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+</style>
+
+<header class="top"><div class="wrap"><span class="brand">Dinner Planner</span><span class="date" id="date"></span></div></header>
+<main class="wrap" id="view"></main>
+<nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
+
+<script src="shim.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+
+  function h(tag, props) {
+    var el = document.createElement(tag);
+    if (props) {
+      Object.keys(props).forEach(function (k) {
+        var v = props[k];
+        if (k === 'class') el.className = v;
+        else if (k === 'text') el.textContent = v;
+        else if (k.indexOf('on') === 0) el.addEventListener(k.slice(2), v);
+        else if (v === true) el.setAttribute(k, '');
+        else if (v !== false && v != null) el.setAttribute(k, String(v));
+      });
+    }
+    for (var i = 2; i < arguments.length; i++) {
+      [].concat(arguments[i]).forEach(function (kid) {
+        if (kid == null || kid === false) return;
+        el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+      });
+    }
+    return el;
+  }
+  function rich(el, str) {
+    String(str).split(/\*\*(.+?)\*\*/g).forEach(function (p, i) {
+      if (!p) return;
+      el.append(i % 2 ? h('strong', { text: p }) : document.createTextNode(p));
+    });
+    return el;
+  }
+  function slug(name) { return String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'meal'; }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* optional */ } }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function dayOf(s) { var p = String(s).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+
+  // Static icon shapes (no user data goes into these strings).
+  var PATHS = {
+    star: 'M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z',
+    heart: 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z',
+    eye: 'M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z',
+    block: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z',
+    home: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',
+    grid: 'M3 3h8v8H3V3zm0 10h8v8H3v-8zM13 3h8v8h-8V3zm0 10h8v8h-8v-8z',
+    diary: 'M19 4h-1V2h-2v2H8V2H6v2H5C3.9 4 3 4.9 3 6v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10z',
+    cart: 'M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z',
+    user: 'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
+    left: 'M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z',
+    right: 'M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
+    speaker: 'M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z',
+    check: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
+    camera: 'M12 15.2c1.77 0 3.2-1.43 3.2-3.2S13.77 8.8 12 8.8 8.8 10.23 8.8 12s1.43 3.2 3.2 3.2zM9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9z'
+  };
+  function icon(name, cls) {
+    var s = document.createElement('span');
+    s.className = 'ico' + (cls ? ' ' + cls : '');
+    s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" focusable="false"><path d="' + PATHS[name] + '"/></svg>';
+    return s;
+  }
+  function starRow(n) {
+    var w = h('span', { class: 'stars', role: 'img', 'aria-label': n + ' out of 5 stars' });
+    for (var i = 1; i <= 5; i++) if (i <= n) w.append(icon('star'));
+    return w;
+  }
+
+  var SHOPS = ['M&S', 'Aldi', 'Lidl', "Sainsbury's", 'Tesco', 'Morrisons', 'Waitrose', 'Asda'];
+  var NAV = [['week', 'Week', 'home'], ['recipes', 'Recipes', 'grid'], ['diary', 'Diary', 'diary'], ['shop', 'Shopping', 'cart'], ['me', 'Me', 'user']];
+  var state = { view: 'week', detail: null, shop: 'M&S', dinners: 5, portions: 2, favs: new Set(), filter: 'all',
+    busy: false, photoBusy: null, photoMsg: '', photoSlug: null, loadedProfile: false, status: '', statusErr: false, sync: '', navigated: false };
+  var profile = { notes: [] };
+  var meals = new Map();
+  var plan = null;
+  var sample = null, db = null, tts = null, assets = null, refs = null, uid = null;
+  var ctl = null, speaking = null, saveChain = Promise.resolve();
+
+  // ---------- saving ----------
+  function setSync(msg) { state.sync = msg || ''; render(); }
+  function queue(fn) {
+    saveChain = saveChain.then(fn).catch(function () { setSync("That couldn't be saved. What's on screen is still fine."); });
+    return saveChain;
+  }
+  function saveProfile(patch) {
+    profile = Object.assign({}, profile, patch);
+    if (refs) queue(function () { return refs.profile.set(profile); });
+  }
+  function patchMeal(slugKey, base, fn) {
+    var cur = Object.assign({}, meals.get(slugKey) || base || {});
+    var next = fn(cur);
+    meals.set(slugKey, next);
+    render();
+    if (refs) queue(function () { return refs.meals.doc(slugKey).set(next); });
+  }
+
+  // ---------- data helpers ----------
+  function recipeFor(key) {
+    var m = meals.get(key), pm = plan && plan.meals.filter(function (x) { return x.slug === key; })[0];
+    if (!m && !pm) return null;
+    var r = Object.assign({ slug: key }, pm || {}, m || {});
+    if (pm && !(m && m.steps && m.steps.length)) { r.steps = pm.steps; r.ingredients = pm.ingredients; }
+    return r;
+  }
+  function baseFor(r) { return { name: r.name, rating: null, stars: null, timesPlanned: 0, lastPlanned: null }; }
+  function hueFor(m) {
+    var name = String(m.name || ''), s = (name + ' ' + (m.tags || []).join(' ')).toLowerCase(), hs = 0;
+    for (var i = 0; i < name.length; i++) hs = (hs * 31 + name.charCodeAt(i)) % 997;
+    var base = /salmon|fish|cod|prawn|tuna/.test(s) ? 205 : /chicken|turkey/.test(s) ? 28 : /beef|mince|pork|sausage|bacon|lamb/.test(s) ? 352 :
+      /bean|lentil|chickpea|veg|tofu|egg/.test(s) ? 148 : /pasta|noodle|rice/.test(s) ? 42 : 262;
+    return (base + (hs % 24) - 12 + 360) % 360;
+  }
+  function photoId(m) {
+    if (!m || typeof m.photo !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(m.photo)) return null;
+    return window.dinnerPhotoSrc ? window.dinnerPhotoSrc(m.photo) : '/_blob/' + m.photo;
+  }
+  function poster(m, cls) {
+    var hu = hueFor(m), pid = photoId(m);
+    var el = h('div', { class: 'poster' + (cls ? ' ' + cls : '') + (pid ? ' has-photo' : '') });
+    el.style.background = pid
+      ? 'linear-gradient(to top, rgba(0,0,0,0.72), rgba(0,0,0,0) 48%), url("' + pid + '") center / cover no-repeat'
+      : 'radial-gradient(circle at 82% 12%, hsla(' + hu + ',85%,68%,0.28), transparent 46%), linear-gradient(165deg, hsl(' + hu + ',52%,33%), hsl(' + ((hu + 28) % 360) + ',58%,13%))';
+    el.append(h('span', { class: 'p-tag', text: (m.tags && m.tags[0]) || '' }), h('span', { class: 'p-title', text: m.name || '' }), h('span', { class: 'p-init', text: String(m.name || '?').charAt(0) }));
+    return el;
+  }
+  function fmtDate(s) { return dayOf(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
+
+  // ---------- routing ----------
+  function parseHash() {
+    var x = (location.hash || '').slice(1);
+    if (x.indexOf('r-') === 0 && x.length > 2) return { detail: x.slice(2) };
+    if (['recipes', 'diary', 'shop', 'me', 'week'].indexOf(x) >= 0) return { view: x };
+    return {};
+  }
+  function route() {
+    var p = parseHash();
+    state.detail = p.detail || null;
+    if (p.view) state.view = p.view;
+    render(true);
+  }
+  function go(view) { location.hash = view; }
+  function openDetail(key) { location.hash = 'r-' + key; }
+  function back() { if (state.navigated) history.back(); else go(state.view); }
+
+  // ---------- views ----------
+  function weekView() {
+    var wrap = h('div', { class: 'stack' });
+
+    var shops = h('div', { class: 'scroller', role: 'group', 'aria-label': 'Shop' });
+    SHOPS.forEach(function (s) {
+      shops.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(state.shop === s), text: s,
+        onclick: function () { state.shop = s; saveProfile({ shop: s }); render(); } }));
+    });
+    var steppers = h('div', { class: 'steppers' });
+    [['Dinners', 'dinners', 3, 7], ['Portions each', 'portions', 1, 6]].forEach(function (c) {
+      var key = c[1], min = c[2], max = c[3];
+      steppers.append(h('div', null,
+        h('div', { class: 'cap', text: c[0] }),
+        h('div', { class: 'stepper' },
+          h('button', { type: 'button', class: 'step', 'aria-label': 'Fewer ' + c[0].toLowerCase(), onclick: function () { state[key] = Math.max(min, state[key] - 1); if (key === 'portions') saveProfile({ portions: state.portions }); render(); } }, '−'),
+          h('output', { class: 'val' }, String(state[key])),
+          h('button', { type: 'button', class: 'step', 'aria-label': 'More ' + c[0].toLowerCase(), onclick: function () { state[key] = Math.min(max, state[key] + 1); if (key === 'portions') saveProfile({ portions: state.portions }); render(); } }, '+'))));
+    });
+
+    var liked = [];
+    meals.forEach(function (v, k) { if (v && v.rating === 'like') liked.push([k, v]); });
+    liked.sort(function (a, b) { return String(a[1].name).localeCompare(String(b[1].name)); });
+    var favs = h('div', { class: 'favs', role: 'group', 'aria-label': 'Favourites this week' });
+    liked.forEach(function (e) {
+      var k = e[0], m = Object.assign({}, e[1]);
+      favs.append(h('button', { type: 'button', class: 'pbtn fav', 'aria-pressed': String(state.favs.has(k)), 'aria-label': m.name,
+        onclick: function () { if (state.favs.has(k)) state.favs.delete(k); else state.favs.add(k); render(); } },
+        poster(m), h('span', { class: 'tick' }, icon('check'))));
+    });
+
+    var goBtn = h('button', { type: 'button', class: 'go', id: 'go', onclick: generate }, 'What am I eating this week?');
+    goBtn.disabled = state.busy || !sample;
+    var stop = h('button', { type: 'button', class: 'link', onclick: function () { if (ctl) ctl.abort(); } }, 'Stop');
+    stop.hidden = !state.busy;
+    var status = h('p', { class: 'status' + (state.statusErr ? ' err' : ''), id: 'status', 'aria-live': 'polite' }, state.status);
+
+    wrap.append(
+      h('div', { class: 'stack' },
+        h('div', null, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Shop' })), h('div', { style: 'height:10px' }), shops),
+        steppers,
+        h('div', null, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Fancy any favourites?' })), h('div', { style: 'height:10px' }), liked.length ? favs : h('p', { class: 'muted', text: 'Tap the heart on a recipe and it shows up here.' })),
+        goBtn,
+        h('div', { class: 'status-row' }, status, stop)));
+
+    if (!plan) {
+      wrap.append(h('div', { class: 'empty' }, h('h2', { text: 'No plan yet' }),
+        h('p', { text: 'Pick a shop and tap the green button. You get the dinners, every recipe and one shopping list.' })));
+      return wrap;
+    }
+    var rows = h('div', { class: 'rows' });
+    plan.meals.forEach(function (pm) {
+      var r = recipeFor(pm.slug) || pm, meta = meals.get(pm.slug) || {};
+      var tags = (pm.tags || []).map(function (t) { return h('span', { class: 'tag', text: t }); });
+      if (pm.cookEarly) tags.unshift(h('span', { class: 'tag early', text: 'Cook early' }));
+      var sub = h('div', { class: 'pmeta' });
+      if (meta.stars) sub.append(starRow(meta.stars));
+      if (meta.rating === 'like') sub.append(icon('heart', 'heart'));
+      rows.append(h('button', { type: 'button', class: 'row', onclick: function () { openDetail(pm.slug); } },
+        poster(r, 'sm'),
+        h('div', { style: 'min-width:0' }, h('h3', { text: pm.name }), pm.blurb ? h('p', { text: pm.blurb }) : null, h('div', { class: 'tags' }, tags), sub),
+        icon('right', 'chev')));
+    });
+    wrap.append(h('div', null,
+      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Cook this week' }), h('button', { type: 'button', class: 'link', onclick: function () { go('shop'); } }, 'Shopping list')),
+      rows,
+      plan.note ? h('p', { class: 'note', style: 'margin-top:12px', text: plan.note }) : null));
+    return wrap;
+  }
+
+  function recipesView() {
+    var all = [];
+    meals.forEach(function (v, k) { all.push(Object.assign({ slug: k }, v)); });
+    var filters = [['all', 'All'], ['liked', 'Liked'], ['cooked', 'Cooked'], ['unrated', 'Not rated']];
+    var bar = h('div', { class: 'scroller', role: 'group', 'aria-label': 'Filter' });
+    filters.forEach(function (f) {
+      bar.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(state.filter === f[0]), text: f[1], onclick: function () { state.filter = f[0]; render(); } }));
+    });
+    var list = all.filter(function (m) {
+      if (state.filter === 'liked') return m.rating === 'like';
+      if (state.filter === 'cooked') return (m.cooked || []).length > 0;
+      if (state.filter === 'unrated') return !m.stars && !m.rating;
+      return true;
+    }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    var grid = h('div', { class: 'grid' });
+    list.forEach(function (m) {
+      var meta = h('div', { class: 'pmeta' });
+      if (m.stars) meta.append(starRow(m.stars));
+      if (m.rating === 'like') meta.append(icon('heart', 'heart'));
+      if ((m.cooked || []).length) meta.append(icon('eye', 'eye'));
+      grid.append(h('button', { type: 'button', class: 'pbtn', 'aria-label': m.name, onclick: function () { openDetail(m.slug); } }, poster(m), meta));
+    });
+    return h('div', { class: 'stack' },
+      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Recipes' }), h('span', { class: 'muted', text: list.length + (list.length === 1 ? ' recipe' : ' recipes') })),
+      bar,
+      list.length ? grid : h('div', { class: 'empty' }, h('h2', { text: 'Nothing here' }), h('p', { text: state.filter === 'all' ? 'Plan a week and every recipe is saved here.' : 'No recipes match this filter yet.' })));
+  }
+
+  function diaryView() {
+    var entries = [];
+    meals.forEach(function (m, k) { (m.cooked || []).forEach(function (d) { entries.push({ slug: k, date: d, m: m }); }); });
+    entries.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+    var wrap = h('div', { class: 'stack' }, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Diary' }), h('span', { class: 'muted', text: entries.length + ' cooked' })));
+    if (!entries.length) {
+      wrap.append(h('div', { class: 'empty' }, h('h2', { text: 'Nothing logged yet' }), h('p', { text: 'Open a recipe and tap Cooked after dinner. It lands here, newest first.' })));
+      return wrap;
+    }
+    var box = h('div'), lastMonth = '';
+    entries.forEach(function (e) {
+      var d = dayOf(e.date), mk = e.date.slice(0, 7);
+      if (mk !== lastMonth) { lastMonth = mk; box.append(h('div', { class: 'month', text: d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) })); }
+      box.append(h('div', { class: 'entry' },
+        h('div', { class: 'e-day' }, h('b', { text: String(d.getDate()) }), h('span', { text: d.toLocaleDateString('en-GB', { weekday: 'short' }) })),
+        poster(e.m, 'sm'),
+        h('div', { style: 'min-width:0' }, h('h3', { text: e.m.name, onclick: function () { openDetail(e.slug); } }), e.m.stars ? h('div', { class: 'pmeta' }, starRow(e.m.stars)) : null),
+        h('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + e.m.name + ' from ' + e.date, onclick: function () {
+          patchMeal(e.slug, null, function (cur) { var a = (cur.cooked || []).slice(), i = a.indexOf(e.date); if (i >= 0) a.splice(i, 1); cur.cooked = a; return cur; });
+        } }, 'Remove')));
+    });
+    wrap.append(box);
+    return wrap;
+  }
+
+  function shopView() {
+    var wrap = h('div', { class: 'stack' });
+    if (!plan) {
+      wrap.append(h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Shopping list' })),
+        h('div', { class: 'empty' }, h('h2', { text: 'No list yet' }), h('p', { text: 'Plan a week and the combined list for your shop appears here, ready to tick off.' })));
+      return wrap;
+    }
+    var when = new Date(plan.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    wrap.append(h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Shopping list' }), h('span', { class: 'muted', text: plan.shop + ' · ' + when })));
+    var key = 'dp-checked-' + plan.createdAt, done = new Set();
+    try { JSON.parse(lsGet(key) || '[]').forEach(function (x) { done.add(x); }); } catch (e) { /* ignore */ }
+    (plan.shopping || []).forEach(function (g, gi) {
+      var box = h('section', { class: 'aisle' }, h('h3', { text: g.aisle }));
+      g.items.forEach(function (it, ii) {
+        var id = gi + ':' + ii;
+        var cb = h('input', { type: 'checkbox', id: 'item-' + gi + '-' + ii, checked: done.has(id),
+          onchange: function () { if (cb.checked) done.add(id); else done.delete(id); lsSet(key, JSON.stringify(Array.from(done))); } });
+        box.append(h('label', null, cb, h('span', { text: it })));
+      });
+      wrap.append(box);
+    });
+    if (plan.pantryCheck && plan.pantryCheck.length) wrap.append(h('p', { class: 'note', text: 'Check you already have: ' + plan.pantryCheck.join(', ') + '.' }));
+    return wrap;
+  }
+
+  function settingsCard() {
+    var S = window.dinner.settings, has = !!S.getKey();
+    var keyIn = h('input', { id: 'key-input', type: 'password', placeholder: has ? 'Key saved on this phone. Paste a new one to replace it' : 'Paste your Anthropic API key', 'aria-label': 'Anthropic API key', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+    var keyForm = h('form', { class: 'add', onsubmit: function (ev) {
+      ev.preventDefault(); var v = keyIn.value.trim(); if (!v) return;
+      S.setKey(v); keyIn.value = ''; state.status = ''; state.statusErr = false; render();
+    } }, keyIn, h('button', { type: 'submit' }, 'Save'));
+    var modelIn = h('input', { id: 'model-input', type: 'text', value: S.getModel(), 'aria-label': 'Model name', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+    var modelForm = h('form', { class: 'add', onsubmit: function (ev) { ev.preventDefault(); S.setModel(modelIn.value.trim()); render(); } }, modelIn, h('button', { type: 'submit' }, 'Save'));
+    var auto = h('input', { type: 'checkbox', id: 'auto-photos' }); auto.checked = S.getAutoPhotos();
+    auto.addEventListener('change', function () { S.setAutoPhotos(auto.checked); });
+    var missing = missingPhotos(true).length;
+    var findBtn = h('button', { type: 'button', class: 'tool', onclick: function () { fillPhotos(true); } }, finder.running ? 'Finding photos...' : 'Find photos for ' + missing + ' recipe' + (missing === 1 ? '' : 's'));
+    findBtn.disabled = finder.running || !missing || !has;
+    var kids = [
+      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Settings' })),
+      h('p', { class: 'muted', text: has ? 'Your API key is saved on this phone only.' : 'Planning and photos use your own Anthropic API key. It stays on this phone.' }),
+      keyForm,
+      h('p', { class: 'muted', text: 'Model' }), modelForm,
+      h('label', { class: 'muted', style: 'display:flex;gap:10px;align-items:center;min-height:44px;margin-top:8px' }, auto, h('span', { text: 'Find photos automatically after planning' })),
+      findBtn];
+    if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
+    if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
+    return h('div', null, kids);
+  }
+
+  function meView() {
+    var recipes = 0, cooked = 0, liked = 0;
+    meals.forEach(function (m) { if (m.steps && m.steps.length) recipes++; cooked += (m.cooked || []).length; if (m.rating === 'like') liked++; });
+    var notes = profile.notes || [];
+    var list = h('ul', { class: 'notes' });
+    if (!notes.length) list.append(h('li', null, h('span', { class: 'muted', text: 'Nothing saved yet. Add what you like, dislike or need.' })));
+    notes.forEach(function (n, i) {
+      list.append(h('li', null, h('span', { text: n }), h('button', { type: 'button', 'aria-label': 'Remove: ' + n, onclick: function () {
+        var next = notes.slice(); next.splice(i, 1); saveProfile({ notes: next }); render();
+      } }, 'Remove')));
+    });
+    var input = h('input', { id: 'note-input', type: 'text', placeholder: 'Add something, e.g. no mushrooms', 'aria-label': 'Add a taste or rule', autocomplete: 'off' });
+    var form = h('form', { class: 'add', onsubmit: function (ev) {
+      ev.preventDefault();
+      var t = input.value.trim(); if (!t) return;
+      saveProfile({ notes: notes.concat([t]) }); render();
+    } }, input, h('button', { type: 'submit' }, 'Add'));
+    function stat(n, label) { return h('div', { class: 'stat' }, h('b', { text: String(n) }), h('span', { class: 'cap', text: label })); }
+    var kids = [
+      h('div', { class: 'stats' }, stat(recipes, 'Recipes'), stat(cooked, 'Cooked'), stat(liked, 'Liked')),
+      h('div', null, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'What I know about your tastes' })), list, form)];
+    if (window.dinner) kids.push(settingsCard());
+    return h('div', { class: 'stack' }, kids);
+  }
+
+  function detailView(key) {
+    var r = recipeFor(key);
+    var wrap = h('div', { class: 'stack' }, h('div', null, h('button', { type: 'button', class: 'back', onclick: back }, icon('left'), 'Back')));
+    if (!r) { wrap.append(h('div', { class: 'empty' }, h('h2', { text: 'Recipe not found' }), h('p', { text: 'It may not have loaded yet, or it was never saved.' }))); return wrap; }
+    var meta = meals.get(key) || {}, cookedDates = meta.cooked || [], t = today(), cookedToday = cookedDates.indexOf(t) >= 0;
+    var bits = [r.time, r.serves].filter(Boolean).join(' · ');
+    var bigPhoto = photoId(meta);
+    if (bigPhoto) wrap.append(h('img', { class: 'backdrop', src: bigPhoto, alt: 'Photo of ' + r.name }));
+    wrap.append(h('div', { class: 'd-head' }, poster(r), h('div', null, h('h1', { text: r.name }),
+      bits ? h('p', { class: 'd-meta', text: bits }) : null,
+      r.tags && r.tags.length ? h('div', { class: 'tags' }, r.tags.map(function (x) { return h('span', { class: 'tag', text: x }); })) : null)));
+    if (r.blurb) wrap.append(h('p', { class: 'blurb', text: r.blurb }));
+
+    function act(label, ic, cls, on, fn) {
+      var b = h('button', { type: 'button', class: 'act ' + cls, 'aria-pressed': String(!!on), onclick: fn });
+      b.append(icon(ic), h('span', { text: label }));
+      return b;
+    }
+    wrap.append(h('div', { class: 'actions' },
+      act(cookedToday ? 'Cooked today' : 'Cooked', 'eye', 'cook', cookedToday, function () {
+        patchMeal(key, baseFor(r), function (cur) { var a = (cur.cooked || []).slice(), i = a.indexOf(t); if (i >= 0) a.splice(i, 1); else a.push(t); cur.cooked = a; return cur; });
+      }),
+      act('Love it', 'heart', 'love', meta.rating === 'like', function () {
+        patchMeal(key, baseFor(r), function (cur) { cur.rating = cur.rating === 'like' ? null : 'like'; return cur; });
+      }),
+      act('Not again', 'block', 'nope', meta.rating === 'dislike', function () {
+        patchMeal(key, baseFor(r), function (cur) { cur.rating = cur.rating === 'dislike' ? null : 'dislike'; return cur; });
+      })));
+    var cur = meta.stars || 0, stars = h('div', { class: 'starrate', role: 'group', 'aria-label': 'Your rating' });
+    [1, 2, 3, 4, 5].forEach(function (n) {
+      stars.append(h('button', { type: 'button', class: 'starbtn' + (n <= cur ? ' on' : ''), 'aria-label': n + (n === 1 ? ' star' : ' stars'), 'aria-pressed': String(n === cur),
+        onclick: function () { patchMeal(key, baseFor(r), function (c) { c.stars = c.stars === n ? null : n; return c; }); } }, icon('star')));
+    });
+    wrap.append(h('div', { class: 'rate-box' }, h('span', { class: 'cap', text: cur ? 'Rated' : 'Rate' }), stars));
+    if (assets) {
+      var fileIn = h('input', { type: 'file', accept: 'image/*', id: 'photo-input', hidden: true });
+      fileIn.addEventListener('change', function () { if (fileIn.files && fileIn.files[0]) setPhoto(r, fileIn.files[0]); });
+      var busyHere = state.photoBusy === key;
+      var addBtn = h('button', { type: 'button', class: 'tool', onclick: function () { fileIn.click(); } }, icon('camera'), h('span', { text: busyHere ? 'Adding photo...' : (bigPhoto ? 'Change photo' : 'Add your photo') }));
+      addBtn.disabled = busyHere;
+      var tools = h('div', { class: 'photo-tools' }, fileIn, addBtn);
+      if (bigPhoto && !busyHere) tools.append(h('button', { type: 'button', class: 'link', onclick: function () { removePhoto(r); } }, 'Remove photo'));
+      wrap.append(tools);
+      if (!bigPhoto) wrap.append(h('p', { class: 'muted', text: 'No photo yet. Add one of your own and it shows here and on the recipe tile.' }));
+      if (state.photoMsg && state.photoSlug === key) wrap.append(h('p', { class: 'status err', text: state.photoMsg }));
+    }
+    if (cookedDates.length) wrap.append(h('p', { class: 'note', text: 'Cooked ' + cookedDates.length + (cookedDates.length === 1 ? ' time' : ' times') + ' · last on ' + fmtDate(cookedDates.slice().sort().pop()) }));
+
+    if (r.steps && r.steps.length) {
+      if (tts) {
+        var sp = h('button', { type: 'button', class: 'tool', id: 'speak' }, icon('speaker'), h('span', { text: speaking === key ? 'Stop reading' : 'Read it out' }));
+        sp.addEventListener('click', function () { toggleSpeak(r); });
+        wrap.append(h('div', null, sp));
+      }
+      var ing = h('ul'); (r.ingredients || []).forEach(function (i) { ing.append(h('li', { text: i })); });
+      var steps = h('ol'); r.steps.forEach(function (s) { steps.append(rich(h('li'), s)); });
+      wrap.append(h('div', { class: 'recipe' },
+        h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Ingredients' })), ing,
+        h('div', { style: 'height:20px' }),
+        h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Method' })), steps));
+    } else {
+      wrap.append(h('p', { class: 'muted', text: 'No recipe saved for this one yet.' }));
+    }
+    return wrap;
+  }
+
+  function resizeToJpeg(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var r = Math.min(1, 1000 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) { if (b) resolve(b); else reject(new Error('encode')); }, 'image/jpeg', 0.82);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('decode')); };
+      img.src = url;
+    });
+  }
+  async function setPhoto(r, file) {
+    if (!assets) return;
+    state.photoBusy = r.slug; state.photoSlug = r.slug; state.photoMsg = ''; render();
+    try {
+      var blob = await resizeToJpeg(file);
+      var up = await assets.upload(blob);
+      var old = (meals.get(r.slug) || {}).photo;
+      patchMeal(r.slug, baseFor(r), function (cur) { cur.photo = up.id; return cur; });
+      if (old) { try { await assets.delete(old); } catch (e) { /* the old file just stays in storage */ } }
+    } catch (e) {
+      state.photoMsg = "Couldn't add that photo. Try another one.";
+    } finally { state.photoBusy = null; render(); }
+  }
+  async function removePhoto(r) {
+    var old = (meals.get(r.slug) || {}).photo;
+    patchMeal(r.slug, baseFor(r), function (cur) { cur.photo = null; return cur; });
+    if (old && assets) { try { await assets.delete(old); } catch (e) { /* ignore */ } }
+  }
+  function toggleSpeak(r) {
+    if (!tts) return;
+    if (speaking === r.slug) { tts.stop(); return; }
+    speaking = r.slug; render();
+    var intro = (r.name + '. You will need: ' + (r.ingredients || []).join(', ') + '.').slice(0, 1900);
+    var lines = [{ text: intro }].concat(r.steps.map(function (s, i) { return { text: ('Step ' + (i + 1) + '. ' + String(s).replace(/\*\*/g, '')).slice(0, 1900) }; }));
+    tts.speak(lines).catch(function () { /* stopped or refused */ }).then(function () { if (speaking === r.slug) { speaking = null; render(); } });
+  }
+
+  function renderNav() {
+    var box = $('#nav'); box.replaceChildren();
+    NAV.forEach(function (n) {
+      var b = h('button', { type: 'button', 'data-view': n[0], onclick: function () { go(n[0]); } }, icon(n[2]), h('span', { text: n[1] }));
+      if (state.view === n[0]) b.setAttribute('aria-current', 'page');
+      box.append(b);
+    });
+  }
+  function render(toTop) {
+    var y = window.scrollY, v = $('#view');
+    v.replaceChildren();
+    if (state.sync) v.append(h('p', { class: 'sync', text: state.sync }));
+    var content = state.detail ? detailView(state.detail)
+      : state.view === 'recipes' ? recipesView()
+      : state.view === 'diary' ? diaryView()
+      : state.view === 'shop' ? shopView()
+      : state.view === 'me' ? meView() : weekView();
+    v.append(content);
+    renderNav();
+    window.scrollTo(0, toTop ? 0 : y);
+  }
+
+  // ---------- generating ----------
+  function setStatus(msg, isErr) {
+    state.status = msg || ''; state.statusErr = !!isErr;
+    var s = $('#status'); if (s) { s.textContent = state.status; s.classList.toggle('err', state.statusErr); }
+  }
+  function setBusy(b) { state.busy = b; render(); }
+  function buildPrompt() {
+    var N = state.dinners, P = state.portions, now = Date.now();
+    var notes = (profile.notes || []).map(function (n) { return '- ' + n; }).join('\n') || '- (nothing saved yet)';
+    var hist = Array.from(meals.values()).sort(function (a, b) { return (Date.parse(b.lastPlanned) || 0) - (Date.parse(a.lastPlanned) || 0); }).map(function (v) {
+      var fb = v.rating === 'like' ? 'LIKED' : v.rating === 'dislike' ? 'DISLIKED' : 'no heart';
+      if (v.stars) fb += ', ' + v.stars + ' of 5 stars';
+      var cooked = (v.cooked || []).length;
+      var last = v.lastPlanned ? Math.max(0, Math.round((now - Date.parse(v.lastPlanned)) / 864e5)) + ' days ago' : 'not planned here yet';
+      return '- ' + v.name + ' (' + fb + '; planned ' + (v.timesPlanned || 0) + ' times; cooked ' + cooked + ' times; last planned ' + last + ')';
+    }).join('\n') || '- (nothing yet)';
+    var favs = Array.from(state.favs).map(function (k) { return meals.get(k) && meals.get(k).name; }).filter(Boolean);
+    var favRule = favs.length
+      ? 'Include exactly these favourites, using these exact names: ' + favs.join('; ') + '. Every other dinner must be a new dish that is not in the history.'
+      : 'No favourites were asked for. Include at most one LIKED dish from the history, and only if it was not planned in the last 14 days. Every other dinner must be a new dish that is not in the history.';
+    return [
+      'Plan ' + N + ' home-cooked dinners for one UK household, with full recipes and one combined shopping list. Reply with ONLY one JSON object and no other text.',
+      '',
+      'WHAT I KNOW ABOUT THE HOUSEHOLD (always follow):',
+      notes,
+      '',
+      'SETTINGS: shop at ' + state.shop + ', ' + N + ' dinners, ' + P + ' portions per dinner. Scale every recipe amount and the shopping list to ' + P + ' portions.',
+      '',
+      'HISTORY (dishes already planned, with feedback; more stars means they enjoyed it more):',
+      hist,
+      '',
+      'RULES:',
+      '1. Never include a DISLIKED dish. Never repeat a dish from the history unless it is LIKED and the rule below allows it.',
+      '2. ' + favRule,
+      '3. Make the week varied and healthy: oily fish once, at least one bean, lentil or chickpea dish, a different main protein most nights, at least five different vegetables in different colours across the week, wholegrains where they fit, no two similar cuisines back to back, red meat at most twice.',
+      '4. Weeknight cooking: about 40 minutes or less, one pan or one tray where possible.',
+      '5. British English and UK names (mince, courgette, aubergine, coriander, tin, spring onions). Metric units and oven temperatures in Celsius with fan.',
+      '6. Pick items that ' + state.shop + ' normally stocks. The shopping list combines all recipes, grouped by aisle, in realistic pack amounts. Assume salt, pepper and cooking oil are at home; list other staples to check in pantryCheck.',
+      '7. Order the dinners so the quickest-spoiling ingredients (fish, fresh leaves, mince) are cooked first, and set cookEarly to true for those.',
+      '8. In every recipe step put each quantity in bold with ** around it, for example "Heat **1 tbsp olive oil** in a large pan."',
+      '',
+      'JSON SHAPE:',
+      '{"meals":[{"name":"Dish name","blurb":"one short line","tags":["fish","omega-3"],"cookEarly":false,"time":"30 min","ingredients":["500g beef mince"],"steps":["Heat **1 tbsp olive oil** in a large pan."]}],"shopping":[{"aisle":"Fruit and veg","items":["2 red peppers"]}],"pantryCheck":["soy sauce"],"note":"One sentence on how the week is balanced."}'
+    ].join('\n');
+  }
+  function normalise(d) {
+    function strs(a) { return Array.isArray(a) ? a.map(String).filter(Boolean) : []; }
+    if (!d || !Array.isArray(d.meals) || !d.meals.length) throw { code: 'invalid_json' };
+    var ms = d.meals.filter(function (m) { return m && m.name && strs(m.steps).length; }).map(function (m) {
+      return { name: String(m.name), slug: slug(m.name), blurb: m.blurb ? String(m.blurb) : '', tags: strs(m.tags).slice(0, 3),
+        cookEarly: m.cookEarly === true, time: m.time ? String(m.time) : '', ingredients: strs(m.ingredients), steps: strs(m.steps) };
+    });
+    if (!ms.length) throw { code: 'invalid_json' };
+    var shop = (Array.isArray(d.shopping) ? d.shopping : []).filter(function (g) { return g && g.aisle && strs(g.items).length; })
+      .map(function (g) { return { aisle: String(g.aisle), items: strs(g.items) }; });
+    return { meals: ms, shopping: shop, pantryCheck: strs(d.pantryCheck), note: d.note ? String(d.note) : '' };
+  }
+  var ERR = {
+    not_granted: "Claude isn't allowed on this page yet. Allow it in the page permissions, then reload.",
+    sampling_disabled: "Claude isn't available on this account.",
+    rate_limited: 'Too many requests, or your Claude usage limit is reached. Try again later.',
+    invalid_json: 'The plan came back garbled. Tap the button to try again.',
+    prompt_too_large: 'Too much history to send. Remove a few old notes and try again.',
+    cancelled: 'Stopped.',
+    no_key: 'Add your Anthropic API key in the Me tab first.',
+    bad_key: "Anthropic didn't accept that API key. Check it in the Me tab.",
+    no_credit: 'Your Anthropic account is out of credit.',
+    bad_json: 'The plan came back garbled. Tap the button to try again.',
+    network: "Couldn't reach Anthropic. Check your connection and try again.",
+    api_error: 'Anthropic returned an error. Try again in a moment.'
+  };
+  async function generate() {
+    if (!sample || state.busy) return;
+    ctl = new AbortController();
+    state.status = 'Thinking...'; state.statusErr = false; setBusy(true);
+    var N = state.dinners;
+    try {
+      var data = await sample.json(buildPrompt(), {
+        signal: ctl.signal, cache: false,
+        onText: function (u) {
+          if (u.text.indexOf('"shopping"') !== -1) setStatus('Building your shopping list...');
+          else setStatus('Writing dinner ' + Math.min(N, (u.text.match(/"blurb"/g) || []).length + 1) + ' of ' + N + '...');
+        }
+      });
+      var clean = normalise(data);
+      plan = Object.assign({ createdAt: new Date().toISOString(), shop: state.shop, portions: state.portions }, clean);
+      state.favs.clear();
+      var snapshot = plan;
+      snapshot.meals.forEach(function (m) {
+        var prev = meals.get(m.slug) || {};
+        var doc = Object.assign({}, prev, {
+          name: prev.name || m.name, rating: prev.rating || null, stars: prev.stars || null, cooked: prev.cooked || [],
+          timesPlanned: (prev.timesPlanned || 0) + 1, lastPlanned: snapshot.createdAt,
+          blurb: m.blurb, tags: m.tags, time: m.time, serves: snapshot.portions + (snapshot.portions === 1 ? ' portion' : ' portions'),
+          ingredients: m.ingredients, steps: m.steps
+        });
+        meals.set(m.slug, doc);
+        if (refs) queue(function () { return refs.meals.doc(m.slug).set(doc); });
+      });
+      if (refs) queue(function () { return refs.plan.set(snapshot); });
+      if (window.dinner && window.dinner.settings.getAutoPhotos()) setTimeout(function () { fillPhotos(false); }, 300);
+      state.status = 'Done. ' + plan.meals.length + ' dinners for ' + plan.shop + '.'; state.statusErr = false;
+    } catch (e) {
+      var code = e && e.code;
+      state.status = ERR[code] || 'Something went wrong planning the week. Tap the button to try again.'; state.statusErr = code !== 'cancelled';
+    } finally {
+      ctl = null; setBusy(false);
+    }
+  }
+
+  // ---------- finding photos (standalone only) ----------
+  var finder = { running: false, ctl: null, note: '' };
+  function missingPhotos(force) {
+    var out = [], weekAgo = Date.now() - 7 * 864e5;
+    meals.forEach(function (m, k) {
+      if (!m || !m.name || photoId(m)) return;
+      if (!force && m.photoTried && Date.parse(m.photoTried) > weekAgo) return;
+      out.push(k);
+    });
+    return out;
+  }
+  async function fillPhotos(force) {
+    if (!window.dinner || !assets || finder.running) return;
+    var keys = missingPhotos(force);
+    if (!keys.length) { finder.note = force ? 'Every recipe already has a photo.' : ''; render(); return; }
+    finder.running = true; finder.ctl = new AbortController(); var found = 0, fatal = null;
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i], m = meals.get(k); if (!m) continue;
+      finder.note = 'Finding photos (' + (i + 1) + ' of ' + keys.length + '): ' + m.name; render();
+      try {
+        var blob = await window.dinner.findPhoto(m.name, m.tags || [], finder.ctl.signal);
+        if (blob) {
+          var up = await assets.upload(blob);
+          patchMeal(k, null, function (cur) { cur.photo = up.id; delete cur.photoTried; return cur; }); found++;
+        } else patchMeal(k, null, function (cur) { cur.photoTried = new Date().toISOString(); return cur; });
+      } catch (e) {
+        var code = e && e.code;
+        if (code === 'cancelled') { fatal = 'Stopped.'; break; }
+        if (code === 'bad_key' || code === 'no_key' || code === 'no_credit' || code === 'rate_limited') { fatal = ERR[code]; break; }
+        patchMeal(k, null, function (cur) { cur.photoTried = new Date().toISOString(); return cur; });
+      }
+    }
+    finder.running = false; finder.ctl = null;
+    finder.note = fatal || (found ? 'Added ' + found + ' photo' + (found === 1 ? '' : 's') + '.' : "Couldn't find a good match this time.");
+    render();
+  }
+
+  // ---------- saved data ----------
+  function subscribe() {
+    var timer = setTimeout(function () { setSync('Saved data is slow to load. You can still plan a week.'); }, 10000);
+    function loaded() { clearTimeout(timer); if (state.sync) setSync(''); }
+    function failed() { clearTimeout(timer); setSync('Saved data is unavailable right now.'); }
+    refs.profile.onSnapshot(function (snap) {
+      profile = Object.assign({ notes: [] }, snap.exists ? snap.data() : {});
+      if (!state.loadedProfile && snap.exists) {
+        state.loadedProfile = true;
+        if (profile.shop) state.shop = profile.shop;
+        if (profile.portions) state.portions = profile.portions;
+      }
+      if (document.activeElement && document.activeElement.id === 'note-input') return;
+      render();
+      if (!snap.metadata.fromCache) loaded();
+    }, failed);
+    refs.meals.onSnapshot(function (snap) {
+      var m = new Map();
+      snap.docs.forEach(function (d) { m.set(d.id, d.data()); });
+      meals = m; render();
+    }, failed);
+    refs.plan.onSnapshot(function (snap) {
+      var next = snap.exists ? snap.data() : null;
+      if ((next && next.createdAt) !== (plan && plan.createdAt)) { plan = next; render(); }
+    }, failed);
+  }
+
+  // ---------- start ----------
+  async function use(name) { try { return window.claude ? await window.claude.use(name) : null; } catch (e) { return null; } }
+  async function init() {
+    $('#date').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    window.addEventListener('hashchange', function () { state.navigated = true; route(); });
+    route();
+    var got = await Promise.all([use('sample'), use('db'), use('user'), use('tts'), use('assets')]);
+    sample = got[0]; db = got[1]; tts = got[3]; assets = got[4];
+    var user = got[2];
+    if (user) { try { uid = await user.id(); } catch (e) { uid = null; } }
+    if (!sample) { state.status = 'Planning needs this page opened in Claude.'; state.statusErr = true; }
+    else if (window.dinner && !window.dinner.settings.getKey()) { state.status = 'First, add your Anthropic API key in the Me tab.'; state.statusErr = true; }
+    if (db && uid) {
+      var base = db.doc('data/users/' + uid + '/profile');
+      refs = { profile: base, meals: base.collection('meals'), plan: base.collection('plans').doc('current') };
+      subscribe();
+    } else {
+      state.sync = "Saving is off in this view, so ratings and tastes won't be remembered.";
+    }
+    render();
+  }
+  init();
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () {});
+})();
+</script>
