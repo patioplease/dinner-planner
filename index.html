@@ -379,7 +379,8 @@
         steppers,
         h('div', null, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Fancy any favourites?' })), h('div', { style: 'height:10px' }), liked.length ? favs : h('p', { class: 'muted', text: 'Tap the heart on a recipe and it shows up here.' })),
         goBtn,
-        h('div', { class: 'status-row' }, status, stop)));
+        h('div', { class: 'status-row' }, status, stop),
+        finder.note ? h('p', { class: 'note', id: 'photo-note', text: finder.note }) : null));
 
     if (!plan) {
       wrap.append(h('div', { class: 'empty' }, h('h2', { text: 'No plan yet' }),
@@ -778,36 +779,48 @@
   var finder = { running: false, ctl: null, note: '' };
   function missingPhotos(force) {
     var out = [], weekAgo = Date.now() - 7 * 864e5;
+    var inPlan = {}; ((plan && plan.meals) || []).forEach(function (p) { inPlan[p.slug] = true; });
     meals.forEach(function (m, k) {
       if (!m || !m.name || photoId(m)) return;
       if (!force && m.photoTried && Date.parse(m.photoTried) > weekAgo) return;
       out.push(k);
     });
+    // This week's dinners first.
+    out.sort(function (x, y) { return (inPlan[y] ? 1 : 0) - (inPlan[x] ? 1 : 0); });
     return out;
   }
   async function fillPhotos(force) {
     if (!window.dinner || !assets || finder.running) return;
     var keys = missingPhotos(force);
     if (!keys.length) { finder.note = force ? 'Every recipe already has a photo.' : ''; render(); return; }
-    finder.running = true; finder.ctl = new AbortController(); var found = 0, fatal = null;
-    for (var i = 0; i < keys.length; i++) {
-      var k = keys[i], m = meals.get(k); if (!m) continue;
-      finder.note = 'Finding photos (' + (i + 1) + ' of ' + keys.length + '): ' + m.name; render();
-      try {
-        var blob = await window.dinner.findPhoto(m.name, m.tags || [], finder.ctl.signal);
-        if (blob) {
-          var up = await assets.upload(blob);
-          patchMeal(k, null, function (cur) { cur.photo = up.id; delete cur.photoTried; return cur; }); found++;
-        } else patchMeal(k, null, function (cur) { cur.photoTried = new Date().toISOString(); return cur; });
-      } catch (e) {
-        var code = e && e.code;
-        if (code === 'cancelled') { fatal = 'Stopped.'; break; }
-        if (code === 'bad_key' || code === 'no_key' || code === 'no_credit' || code === 'rate_limited') { fatal = ERR[code]; break; }
-        // Anything else is a real failure, not "no match": show it and stop, and don't mark the recipe as tried.
-        var why = (e && e.status ? e.status + ' ' : '') + String((e && (e.message || e.code)) || e).replace(/\s+/g, ' ').slice(0, 220);
-        fatal = 'Photo search failed (' + code + '): ' + why; break;
+    finder.running = true; finder.ctl = new AbortController();
+    var found = 0, done = 0, fatal = null, next = 0, total = keys.length;
+    function progress() { finder.note = 'Finding photos: ' + done + ' of ' + total + ' done' + (found ? ', ' + found + ' added' : '') + '...'; render(); }
+    async function worker() {
+      while (!fatal && next < keys.length) {
+        var k = keys[next++], m = meals.get(k); if (!m) { done++; continue; }
+        try {
+          var blob = await window.dinner.findPhoto(m.name, m.tags || [], finder.ctl.signal);
+          if (blob) {
+            var up = await assets.upload(blob);
+            patchMeal(k, null, function (cur) { cur.photo = up.id; delete cur.photoTried; return cur; }); found++;
+          } else patchMeal(k, null, function (cur) { cur.photoTried = new Date().toISOString(); return cur; });
+        } catch (e) {
+          var code = e && e.code;
+          if (code === 'cancelled') fatal = fatal || 'Stopped.';
+          else if (code === 'bad_key' || code === 'no_key' || code === 'no_credit' || code === 'rate_limited') fatal = fatal || ERR[code];
+          else {
+            // A real failure, not "no match": show it, and don't mark the recipe as tried.
+            var why = (e && e.status ? e.status + ' ' : '') + String((e && (e.message || e.code)) || e).replace(/\s+/g, ' ').slice(0, 260);
+            fatal = fatal || 'Photo search failed (' + (code || 'error') + '): ' + why;
+          }
+          if (finder.ctl) finder.ctl.abort();
+        }
+        done++; if (!fatal) progress();
       }
     }
+    progress();
+    await Promise.all([worker(), worker(), worker()]);
     finder.running = false; finder.ctl = null;
     finder.note = fatal || (found ? 'Added ' + found + ' photo' + (found === 1 ? '' : 's') + '.' : "Couldn't find a good match this time.");
     render();
