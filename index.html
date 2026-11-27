@@ -190,7 +190,7 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="shim.js?v=6"></script>
+<script src="shim.js?v=7"></script>
 <script>
 (function () {
   'use strict';
@@ -505,7 +505,7 @@
     var findBtn = h('button', { type: 'button', class: 'tool', onclick: function () { fillPhotos(true); } }, finder.running ? 'Finding photos...' : 'Find photos for ' + missing + ' recipe' + (missing === 1 ? '' : 's'));
     findBtn.disabled = finder.running || !missing || !has;
     var kids = [
-      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Settings' }), h('span', { class: 'muted', text: 'v6 · ' + nRec + ' recipes · ' + nPhoto + ' with photos · library ' + ((window.dinner && window.dinner.libVersion && window.dinner.libVersion()) || 'none') })),
+      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Settings' }), h('span', { class: 'muted', text: 'v7 · ' + nRec + ' recipes · ' + nPhoto + ' with photos · library ' + ((window.dinner && window.dinner.libVersion && window.dinner.libVersion()) || 'none') })),
       h('p', { class: 'muted', text: has ? 'Your API key is saved on this phone only.' : 'Planning and photos use your own Anthropic API key. It stays on this phone.' }),
       keyForm,
       h('p', { class: 'muted', text: 'Model' }), modelForm,
@@ -783,20 +783,63 @@
       'JSON SHAPE: {"shopping":[{"aisle":"Fruit and veg","items":["3 onions"]}],"pantryCheck":["ground cumin"]}'
     ].join('\n');
   }
+  // Instant, on-phone choice of dinners from the library. No AI needed.
+  function groupOf(m) {
+    var t = ((m.name || '') + ' ' + (m.tags || []).join(' ')).toLowerCase();
+    if (/salmon|mackerel|sardine|trout|tuna/.test(t)) return 'oily fish';
+    if (/prawn|seafood|shellfish|mussel/.test(t)) return 'seafood';
+    if (/\bcod\b|haddock|hake|basa|white fish|\bfish\b/.test(t)) return 'white fish';
+    if (/chicken|turkey|poultry/.test(t)) return 'chicken';
+    if (/pork|sausage|bacon|chorizo|ham\b/.test(t)) return 'pork';
+    if (/beef|lamb|steak|mince|red meat/.test(t)) return 'red meat';
+    return 'veggie';
+  }
+  function localPick(keys, N) {
+    var now = Date.now(), fortnight = 14 * 864e5;
+    var favs = Array.from(state.favs).filter(function (k) { return meals.has(k); });
+    var pool = keys.filter(function (k) {
+      var m = meals.get(k), last = Date.parse(m.lastPlanned) || 0;
+      return favs.indexOf(k) < 0 && now - last > fortnight;
+    });
+    function score(k) {
+      var m = meals.get(k), s = Math.random() * 2;
+      if (!m.timesPlanned) s += 2;
+      if (m.rating === 'like') s += 1 + (m.stars || 0) * 0.2;
+      if (m.stars && m.stars <= 2) s -= 2;
+      var last = Date.parse(m.lastPlanned) || 0; if (last) s += Math.min(2, (now - last) / (60 * 864e5));
+      return s;
+    }
+    var scored = pool.map(function (k) { return { k: k, s: score(k), g: groupOf(meals.get(k)), slow: /slow/.test((meals.get(k).tags || []).join(' ')), liked: meals.get(k).rating === 'like' }; })
+      .sort(function (a, b) { return b.s - a.s; });
+    var picks = favs.slice(0, N), count = {}, slow = 0, liked = favs.length ? 99 : 0;
+    picks.forEach(function (k) { var g = groupOf(meals.get(k)); count[g] = (count[g] || 0) + 1; });
+    function ok(c) {
+      if ((count[c.g] || 0) >= (c.g === 'veggie' ? 2 : 1) + (N > 5 ? 1 : 0)) return false;
+      if (c.g === 'red meat' && (count[c.g] || 0) >= 2) return false;
+      if (c.slow && slow >= 1) return false;
+      if (c.liked && liked >= 1) return false;
+      return true;
+    }
+    function take(c) { picks.push(c.k); count[c.g] = (count[c.g] || 0) + 1; if (c.slow) slow++; if (c.liked) liked++; c.used = true; }
+    // Oily fish once, and something veggie, then the best of the rest.
+    ['oily fish', 'veggie'].forEach(function (g) {
+      if (picks.length < N && !count[g]) { var c = scored.filter(function (x) { return !x.used && x.g === g && ok(x); })[0]; if (c) take(c); }
+    });
+    scored.forEach(function (c) { if (picks.length < N && !c.used && ok(c)) take(c); });
+    scored.forEach(function (c) { if (picks.length < N && !c.used) take(c); });
+    // Cook the quickest-spoiling dinners first.
+    return picks.sort(function (a, b) { return (meals.get(b).cookEarly ? 1 : 0) - (meals.get(a).cookEarly ? 1 : 0); });
+  }
+
   async function pickWeek() {
     if (!sample || state.busy) return;
     var keys = libraryKeys(), N = state.dinners;
     if (keys.length < N + 3) return generate();
     ctl = new AbortController();
     state.status = 'Picking your dinners...'; state.statusErr = false; setBusy(true);
+    await new Promise(function (r) { setTimeout(r, 0); });
     try {
-      var pick = await sample.json(pickPrompt(keys), { signal: ctl.signal, cache: false });
-      var picks = [], seen = {};
-      Array.from(state.favs).forEach(function (k) { if (meals.has(k) && !seen[k]) { seen[k] = 1; picks.push(k); } });
-      (Array.isArray(pick && pick.picks) ? pick.picks : []).forEach(function (k) { k = String(k); if (meals.has(k) && keys.indexOf(k) >= 0 && !seen[k] && picks.length < N) { seen[k] = 1; picks.push(k); } });
-      // Top up if the reply was short, preferring dishes never planned.
-      var spare = keys.filter(function (k) { return !seen[k]; }).sort(function (a, b) { return (meals.get(a).timesPlanned || 0) - (meals.get(b).timesPlanned || 0) || Math.random() - 0.5; });
-      while (picks.length < N && spare.length) picks.push(spare.shift());
+      var picks = localPick(keys, N), pick = { note: '' };
       var strs = function (a) { return Array.isArray(a) ? a.map(String).filter(Boolean) : []; };
       var createdAt = new Date().toISOString();
       plan = {
