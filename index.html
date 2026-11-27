@@ -367,7 +367,9 @@
         poster(m), h('span', { class: 'tick' }, icon('check'))));
     });
 
-    var goBtn = h('button', { type: 'button', class: 'go', id: 'go', onclick: generate }, 'What am I eating this week?');
+    var goBtn = h('button', { type: 'button', class: 'go', id: 'go', onclick: pickWeek }, 'What am I eating this week?');
+    var inventBtn = h('button', { type: 'button', class: 'link', onclick: generate }, 'Or invent brand-new dishes (slower)');
+    inventBtn.disabled = state.busy || !sample;
     goBtn.disabled = state.busy || !sample;
     var stop = h('button', { type: 'button', class: 'link', onclick: function () { if (ctl) ctl.abort(); } }, 'Stop');
     stop.hidden = !state.busy;
@@ -380,6 +382,7 @@
         h('div', null, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Fancy any favourites?' })), h('div', { style: 'height:10px' }), liked.length ? favs : h('p', { class: 'muted', text: 'Tap the heart on a recipe and it shows up here.' })),
         goBtn,
         h('div', { class: 'status-row' }, status, stop),
+        state.busy ? null : inventBtn,
         finder.note ? h('p', { class: 'note', id: 'photo-note', text: finder.note }) : null));
 
     if (!plan) {
@@ -736,6 +739,91 @@
     network: "Couldn't reach Anthropic. Check your connection and try again.",
     api_error: 'Anthropic returned an error. Try again in a moment.'
   };
+  // ---------- planning from the recipe library (fast) ----------
+  function libraryKeys() {
+    var out = [];
+    meals.forEach(function (m, k) { if (m && m.name && m.steps && m.steps.length && m.rating !== 'dislike') out.push(k); });
+    return out;
+  }
+  function pickPrompt(keys) {
+    var N = state.dinners, now = Date.now();
+    var notes = (profile.notes || []).map(function (n) { return '- ' + n; }).join('\n') || '- (nothing saved yet)';
+    var lines = keys.map(function (k) {
+      var v = meals.get(k), fb = v.rating === 'like' ? 'LIKED' : 'no heart';
+      if (v.stars) fb += ', ' + v.stars + '/5 stars';
+      var last = v.lastPlanned ? Math.max(0, Math.round((now - Date.parse(v.lastPlanned)) / 864e5)) + 'd ago' : 'never planned';
+      return k + ' | ' + v.name + ' | ' + (v.tags || []).join(', ') + ' | ' + (v.time || '') + ' | ' + fb + ' | planned ' + (v.timesPlanned || 0) + 'x, last ' + last + ' | cooked ' + (v.cooked || []).length + 'x';
+    }).join('\n');
+    var favs = Array.from(state.favs).filter(function (k) { return meals.has(k); });
+    return [
+      'Choose ' + N + ' dinners for this week from the recipe library below, for one UK household shopping at ' + state.shop + '. Reply with ONLY one JSON object.',
+      '',
+      'WHAT I KNOW ABOUT THE HOUSEHOLD (always follow):', notes, '',
+      'RULES:',
+      favs.length ? '1. Must include these ids: ' + favs.join(', ') + '.' : '1. Include at most one LIKED dish, and only one not planned in the last 14 days.',
+      '2. Mostly choose dishes never planned or not planned recently. Never choose anything planned in the last 14 days unless rule 1 requires it.',
+      '3. Make the week varied and healthy: oily fish at least once, a bean, lentil or chickpea dish if possible, a different main protein most nights, red meat at most twice, no two similar cuisines back to back, mostly weeknight-friendly times (one longer slow cook at most).',
+      '4. Order them in cooking order, quickest-spoiling (fish, seafood, mince) first.',
+      '',
+      'LIBRARY (id | name | tags | time | feedback | history):', lines, '',
+      'JSON SHAPE: {"picks":["id-1","id-2"],"note":"One short sentence on how the week is balanced."}'
+    ].join('\n');
+  }
+  function shopPrompt(keys) {
+    var P = state.portions;
+    var recipes = keys.map(function (k) { var v = meals.get(k); return '## ' + v.name + '\n' + (v.ingredients || []).join('\n'); }).join('\n\n');
+    return [
+      'Write ONE combined shopping list for these recipes, for a UK shopper at ' + state.shop + '. Reply with ONLY one JSON object.',
+      'The recipes are written for 2 portions. ' + (P === 2 ? 'Keep the amounts as they are.' : 'Scale every amount to ' + P + ' portions.'),
+      'Combine duplicates (e.g. onions across recipes), round up to realistic pack sizes that ' + state.shop + ' sells, use UK names, and group by aisle (Fruit and veg, Meat and fish, Dairy and eggs, Bakery, Tins and jars, Dry goods, Frozen, Spices and sauces).',
+      'Assume salt, pepper and cooking oil are at home. Put common cupboard staples (spices, soy sauce, stock cubes, flour, honey, vinegar, mustard) into pantryCheck, not the list.',
+      '', recipes, '',
+      'JSON SHAPE: {"shopping":[{"aisle":"Fruit and veg","items":["3 onions"]}],"pantryCheck":["ground cumin"]}'
+    ].join('\n');
+  }
+  async function pickWeek() {
+    if (!sample || state.busy) return;
+    var keys = libraryKeys(), N = state.dinners;
+    if (keys.length < N + 3) return generate();
+    ctl = new AbortController();
+    state.status = 'Picking your dinners...'; state.statusErr = false; setBusy(true);
+    try {
+      var pick = await sample.json(pickPrompt(keys), { signal: ctl.signal, cache: false });
+      var picks = [], seen = {};
+      Array.from(state.favs).forEach(function (k) { if (meals.has(k) && !seen[k]) { seen[k] = 1; picks.push(k); } });
+      (Array.isArray(pick && pick.picks) ? pick.picks : []).forEach(function (k) { k = String(k); if (meals.has(k) && keys.indexOf(k) >= 0 && !seen[k] && picks.length < N) { seen[k] = 1; picks.push(k); } });
+      // Top up if the reply was short, preferring dishes never planned.
+      var spare = keys.filter(function (k) { return !seen[k]; }).sort(function (a, b) { return (meals.get(a).timesPlanned || 0) - (meals.get(b).timesPlanned || 0) || Math.random() - 0.5; });
+      while (picks.length < N && spare.length) picks.push(spare.shift());
+      setStatus('Building your shopping list...');
+      var list = await sample.json(shopPrompt(picks), { signal: ctl.signal, cache: false });
+      var strs = function (a) { return Array.isArray(a) ? a.map(String).filter(Boolean) : []; };
+      var createdAt = new Date().toISOString();
+      plan = {
+        createdAt: createdAt, shop: state.shop, portions: state.portions,
+        meals: picks.map(function (k) { var v = meals.get(k); return { name: v.name, slug: k, blurb: v.blurb || '', tags: (v.tags || []).slice(0, 3), cookEarly: v.cookEarly === true, time: v.time || '', ingredients: v.ingredients || [], steps: v.steps || [] }; }),
+        shopping: (Array.isArray(list && list.shopping) ? list.shopping : []).filter(function (g) { return g && g.aisle && strs(g.items).length; }).map(function (g) { return { aisle: String(g.aisle), items: strs(g.items) }; }),
+        pantryCheck: strs(list && list.pantryCheck),
+        note: pick && pick.note ? String(pick.note) : ''
+      };
+      state.favs.clear();
+      var snapshot = plan;
+      picks.forEach(function (k) {
+        var doc = Object.assign({}, meals.get(k), { timesPlanned: (meals.get(k).timesPlanned || 0) + 1, lastPlanned: createdAt });
+        meals.set(k, doc);
+        if (refs) queue(function () { return refs.meals.doc(k).set(doc); });
+      });
+      if (refs) queue(function () { return refs.plan.set(snapshot); });
+      if (window.dinner && window.dinner.settings.getAutoPhotos()) setTimeout(function () { fillPhotos(false); }, 300);
+      state.status = 'Done. ' + plan.meals.length + ' dinners for ' + plan.shop + '.'; state.statusErr = false;
+    } catch (e) {
+      var code = e && e.code;
+      state.status = ERR[code] || 'Something went wrong planning the week. Tap the button to try again.'; state.statusErr = code !== 'cancelled';
+    } finally {
+      ctl = null; setBusy(false);
+    }
+  }
+
   async function generate() {
     if (!sample || state.busy) return;
     ctl = new AbortController();

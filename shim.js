@@ -113,8 +113,32 @@
         if (r.ok) { var seed = await r.json(); docs = seed.docs || {}; persist(); }
       } catch (e) { /* start empty */ }
     }
+    await mergeLibrary();
     await openIdb();
     await loadAllBlobs();
+  }
+
+  // The recipe library ships with the app. New recipes are added once per library version;
+  // ratings, history and your own photos are never touched.
+  var LIB_VERSION = 1;
+  async function mergeLibrary() {
+    try {
+      if ((lsGet('libv') || 0) >= LIB_VERSION) return;
+      var r = await fetch('library.json', { cache: 'no-store' });
+      if (!r.ok) return;
+      var lib = await r.json(), base = 'data/users/local/profile/meals/';
+      (lib.recipes || []).forEach(function (e) {
+        var path = base + e.slug, d = docs[path];
+        if (!d) {
+          if (!e.recipe) return;
+          docs[path] = Object.assign({ rating: null, stars: null, cooked: [], timesPlanned: 0, library: true }, e.recipe, e.photo ? { photo: e.photo } : {});
+        } else if (e.photo && (!d.photo || /\.jpg$/.test(d.photo))) {
+          d.photo = e.photo;
+        }
+      });
+      persist();
+      lsSet('libv', LIB_VERSION);
+    } catch (e) { /* try again next time */ }
   }
 
   // ---------- read aloud ----------
