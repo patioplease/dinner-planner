@@ -190,7 +190,7 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="shim.js?v=8"></script>
+<script src="shim.js?v=9"></script>
 <script>
 (function () {
   'use strict';
@@ -260,7 +260,7 @@
     return w;
   }
 
-  var SHOPS = ['M&S', 'Aldi', 'Lidl', "Sainsbury's", 'Tesco', 'Morrisons', 'Waitrose', 'Asda'];
+  var SHOPS = ['Aldi', 'Lidl', 'Tesco', "Sainsbury's", 'Asda', 'Morrisons', 'M&S', 'Waitrose', 'Co-op', 'Iceland', 'Ocado', 'Farmfoods', 'Home Bargains', 'B&M', 'Costco', 'Booths', 'Spar', 'Budgens', 'Londis', 'Whole Foods'];
   var NAV = [['week', 'Plan', 'home'], ['shop', 'Shopping', 'cart'], ['recipes', 'Recipes', 'grid'], ['diary', 'Diary', 'diary'], ['me', 'Me', 'user']];
   var state = { view: 'week', detail: null, shop: 'M&S', dinners: 5, portions: 2, favs: new Set(), filter: 'all',
     busy: false, photoBusy: null, photoMsg: '', photoSlug: null, loadedProfile: false, status: '', statusErr: false, sync: '', navigated: false };
@@ -512,7 +512,7 @@
     var findBtn = h('button', { type: 'button', class: 'tool', onclick: function () { fillPhotos(true); } }, finder.running ? 'Finding photos...' : 'Find photos for ' + missing + ' recipe' + (missing === 1 ? '' : 's'));
     findBtn.disabled = finder.running || !missing || !has;
     var kids = [
-      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Settings' }), h('span', { class: 'muted', text: 'v8 · ' + nRec + ' recipes · ' + nPhoto + ' with photos · library ' + ((window.dinner && window.dinner.libVersion && window.dinner.libVersion()) || 'none') })),
+      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Settings' }), h('span', { class: 'muted', text: 'v9 · ' + nRec + ' recipes · ' + nPhoto + ' with photos · library ' + ((window.dinner && window.dinner.libVersion && window.dinner.libVersion()) || 'none') })),
       h('p', { class: 'muted', text: has ? 'Your API key is saved on this phone only.' : 'Planning and photos use your own Anthropic API key. It stays on this phone.' }),
       keyForm,
       h('p', { class: 'muted', text: 'Model' }), modelForm,
