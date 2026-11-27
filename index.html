@@ -190,7 +190,7 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="shim.js"></script>
+<script src="shim.js?v=6"></script>
 <script>
 (function () {
   'use strict';
@@ -474,6 +474,7 @@
     wrap.append(h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Shopping list' }), h('span', { class: 'muted', text: plan.shop + ' · ' + when })));
     var key = 'dp-checked-' + plan.createdAt, done = new Set();
     try { JSON.parse(lsGet(key) || '[]').forEach(function (x) { done.add(x); }); } catch (e) { /* ignore */ }
+    if (plan.listPending && !(plan.shopping || []).length) wrap.append(h('p', { class: 'note', text: 'Writing your shopping list... it appears here in a few seconds.' }));
     (plan.shopping || []).forEach(function (g, gi) {
       var box = h('section', { class: 'aisle' }, h('h3', { text: g.aisle }));
       g.items.forEach(function (it, ii) {
@@ -499,11 +500,12 @@
     var modelForm = h('form', { class: 'add', onsubmit: function (ev) { ev.preventDefault(); S.setModel(modelIn.value.trim()); render(); } }, modelIn, h('button', { type: 'submit' }, 'Save'));
     var auto = h('input', { type: 'checkbox', id: 'auto-photos' }); auto.checked = S.getAutoPhotos();
     auto.addEventListener('change', function () { S.setAutoPhotos(auto.checked); });
-    var missing = missingPhotos(true).length;
+    var missing = missingPhotos(true).length, nRec = 0, nPhoto = 0;
+    meals.forEach(function (m) { if (m && m.steps && m.steps.length) { nRec++; if (photoId(m)) nPhoto++; } });
     var findBtn = h('button', { type: 'button', class: 'tool', onclick: function () { fillPhotos(true); } }, finder.running ? 'Finding photos...' : 'Find photos for ' + missing + ' recipe' + (missing === 1 ? '' : 's'));
     findBtn.disabled = finder.running || !missing || !has;
     var kids = [
-      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Settings' })),
+      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Settings' }), h('span', { class: 'muted', text: 'v6 · ' + nRec + ' recipes · ' + nPhoto + ' with photos · library ' + ((window.dinner && window.dinner.libVersion && window.dinner.libVersion()) || 'none') })),
       h('p', { class: 'muted', text: has ? 'Your API key is saved on this phone only.' : 'Planning and photos use your own Anthropic API key. It stays on this phone.' }),
       keyForm,
       h('p', { class: 'muted', text: 'Model' }), modelForm,
@@ -795,27 +797,39 @@
       // Top up if the reply was short, preferring dishes never planned.
       var spare = keys.filter(function (k) { return !seen[k]; }).sort(function (a, b) { return (meals.get(a).timesPlanned || 0) - (meals.get(b).timesPlanned || 0) || Math.random() - 0.5; });
       while (picks.length < N && spare.length) picks.push(spare.shift());
-      setStatus('Building your shopping list...');
-      var list = await sample.json(shopPrompt(picks), { signal: ctl.signal, cache: false });
       var strs = function (a) { return Array.isArray(a) ? a.map(String).filter(Boolean) : []; };
       var createdAt = new Date().toISOString();
       plan = {
-        createdAt: createdAt, shop: state.shop, portions: state.portions,
+        createdAt: createdAt, shop: state.shop, portions: state.portions, listPending: true,
         meals: picks.map(function (k) { var v = meals.get(k); return { name: v.name, slug: k, blurb: v.blurb || '', tags: (v.tags || []).slice(0, 3), cookEarly: v.cookEarly === true, time: v.time || '', ingredients: v.ingredients || [], steps: v.steps || [] }; }),
-        shopping: (Array.isArray(list && list.shopping) ? list.shopping : []).filter(function (g) { return g && g.aisle && strs(g.items).length; }).map(function (g) { return { aisle: String(g.aisle), items: strs(g.items) }; }),
-        pantryCheck: strs(list && list.pantryCheck),
-        note: pick && pick.note ? String(pick.note) : ''
+        shopping: [], pantryCheck: [], note: pick && pick.note ? String(pick.note) : ''
       };
       state.favs.clear();
-      var snapshot = plan;
       picks.forEach(function (k) {
         var doc = Object.assign({}, meals.get(k), { timesPlanned: (meals.get(k).timesPlanned || 0) + 1, lastPlanned: createdAt });
         meals.set(k, doc);
         if (refs) queue(function () { return refs.meals.doc(k).set(doc); });
       });
-      if (refs) queue(function () { return refs.plan.set(snapshot); });
+      var first = plan;
+      if (refs) queue(function () { return refs.plan.set(first); });
       if (window.dinner && window.dinner.settings.getAutoPhotos()) setTimeout(function () { fillPhotos(false); }, 300);
-      state.status = 'Done. ' + plan.meals.length + ' dinners for ' + plan.shop + '.'; state.statusErr = false;
+      // The dinners are ready: show them now and write the shopping list in the background.
+      state.status = plan.meals.length + ' dinners for ' + plan.shop + '. Writing the shopping list...'; state.statusErr = false;
+      ctl = null; setBusy(false);
+      try {
+        var list = await sample.json(shopPrompt(picks), { cache: false });
+        if (plan && plan.createdAt === createdAt) {
+          plan = Object.assign({}, plan, { listPending: false,
+            shopping: (Array.isArray(list && list.shopping) ? list.shopping : []).filter(function (g) { return g && g.aisle && strs(g.items).length; }).map(function (g) { return { aisle: String(g.aisle), items: strs(g.items) }; }),
+            pantryCheck: strs(list && list.pantryCheck) });
+          var done = plan;
+          if (refs) queue(function () { return refs.plan.set(done); });
+          state.status = 'Done. ' + plan.meals.length + ' dinners for ' + plan.shop + ', shopping list ready.';
+        }
+      } catch (e2) {
+        state.status = "Dinners are ready, but the shopping list didn't come through. Plan again to retry."; state.statusErr = true;
+      }
+      render();
     } catch (e) {
       var code = e && e.code;
       state.status = ERR[code] || 'Something went wrong planning the week. Tap the button to try again.'; state.statusErr = code !== 'cancelled';

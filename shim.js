@@ -302,7 +302,7 @@
     return null;
   }
 
-  window.dinner = { settings: settings, findPhoto: findPhoto, standalone: true };
+  window.dinner = { settings: settings, findPhoto: findPhoto, standalone: true, libVersion: function () { return lsGet('libv'); } };
 
   var table = { sample: sample, db: db, tts: tts, assets: assets, user: { id: async function () { return 'local'; } } };
   window.claude = {
