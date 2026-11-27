@@ -803,7 +803,9 @@
         var code = e && e.code;
         if (code === 'cancelled') { fatal = 'Stopped.'; break; }
         if (code === 'bad_key' || code === 'no_key' || code === 'no_credit' || code === 'rate_limited') { fatal = ERR[code]; break; }
-        patchMeal(k, null, function (cur) { cur.photoTried = new Date().toISOString(); return cur; });
+        // Anything else is a real failure, not "no match": show it and stop, and don't mark the recipe as tried.
+        var why = (e && e.status ? e.status + ' ' : '') + String((e && (e.message || e.code)) || e).replace(/\s+/g, ' ').slice(0, 220);
+        fatal = 'Photo search failed (' + code + '): ' + why; break;
       }
     }
     finder.running = false; finder.ctl = null;
