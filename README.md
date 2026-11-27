@@ -14,3 +14,23 @@ Edit `index.html` (or `shim.js`), bump `CACHE` in `sw.js`, commit and push. GitH
 ## Notes
 - `seed.json` and `photos/` are the starting recipes. They are only used the first time the app opens on a phone.
 - Photos are from Unsplash, free to use under the Unsplash licence.
+
+## Family tab (optional)
+Uses a free Supabase project. In Supabase: SQL editor, run:
+
+```sql
+create table activity (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  family text not null check (char_length(family) between 6 and 40),
+  person text not null check (char_length(person) between 1 and 24),
+  slug text not null, dish text not null,
+  action text not null check (action in ('cooked','rated','loved','not again')),
+  stars int check (stars between 1 and 5)
+);
+alter table activity enable row level security;
+create policy "read" on activity for select using (true);
+create policy "add" on activity for insert with check (true);
+```
+
+Then put the Project URL and anon public key into `config.js`.

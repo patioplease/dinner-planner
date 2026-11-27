@@ -149,6 +149,21 @@
   .recipe strong { font-weight: 700; color: var(--fg); }
 
   /* aisles */
+  .portions-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .portions-row .muted { margin: 0; flex: 1; min-width: 12em; }
+  .person-row { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .person-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .fam-form { display: grid; gap: 10px; }
+  .fam-form input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--fg); }
+  .fav-stars { display: block; font-size: 12px; color: var(--gold, #E2B24C); margin-top: 4px; text-align: center; }
+  .feed { list-style: none; margin: 0; padding: 0; }
+  .feed li { border-bottom: 1px solid var(--line); }
+  .feed-item { display: flex; gap: 12px; align-items: center; width: 100%; padding: 10px 0; background: none; border: 0; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+  .feed-item p { margin: 2px 0; }
+  .feed-item .dish { font-family: var(--serif); }
+  .poster.mini { width: 46px; flex: none; font-size: 0; }
+  .poster.mini .p-title, .poster.mini .p-tag { display: none; }
+  .gold { color: #E2B24C; letter-spacing: 1px; }
   .aisle { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
   .aisle h3 { font: 600 18px var(--serif); padding: 12px 0 4px; }
   .aisle label { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
@@ -190,7 +205,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="shim.js?v=9"></script>
+<script src="config.js?v=10"></script>
+<script src="shim.js?v=10"></script>
 <script>
 (function () {
   'use strict';
@@ -223,6 +239,49 @@
     });
     return el;
   }
+  // ---------- portion scaling ----------
+  function baseServes(r) { var m = String((r && r.serves) || '').match(/(\d+)/); return m ? parseInt(m[1], 10) : 2; }
+  function fmtQ(q) {
+    if (q >= 100) return String(Math.round(q / 10) * 10);
+    if (q >= 20) return String(Math.round(q / 5) * 5);
+    if (q >= 4) return String(Math.round(q * 2) / 2).replace(/\.5$/, ' 1/2');
+    var w = Math.floor(q), fr = Math.round((q - w) * 4) / 4, F = { 0.25: '1/4', 0.5: '1/2', 0.75: '3/4' };
+    if (fr === 1) { w++; fr = 0; }
+    if (!fr) return String(Math.max(w, 0) || '1/4');
+    return (w ? w + ' ' : '') + F[fr];
+  }
+  var NUM = /^(\s*)(\d+(?:\.\d+)?(?:\/\d+)?|½|¼|¾)(?:\s*[–-]\s*(\d+(?:\.\d+)?))?/;
+  function numVal(t) { if (t === '½') return 0.5; if (t === '¼') return 0.25; if (t === '¾') return 0.75; if (t.indexOf('/') > 0) { var p = t.split('/'); return p[0] / p[1]; } return parseFloat(t); }
+  function scaleLead(str, f) {
+    if (f === 1) return str;
+    var m = String(str).match(NUM);
+    if (!m) return str;
+    var rest = str.slice(m[0].length);
+    // "400g tin tomatoes" scales the number of tins, not the tin size.
+    var tin = rest.match(/^(g|ml)\s+(tins?|packs?|pouch(?:es)?|jars?|balls?|blocks?|bags?)\b/);
+    if (tin) return m[1] + fmtQ(f) + ' x ' + m[2] + rest;
+    var v = numVal(m[2]), nv = v * f;
+    if (v <= 1 && nv > 1 && !m[3] && /^\s+[a-z]/i.test(rest) && !/^\s*(g|kg|ml|l|tbsp|tsp|x)\b/i.test(rest)) rest = pluralise(rest);
+    return m[1] + fmtQ(nv) + (m[3] ? '–' + fmtQ(parseFloat(m[3]) * f) : '') + rest;
+  }
+  function pluralise(rest) {
+    // " red onion, chopped" -> " red onions, chopped"; " head broccoli" -> " heads broccoli"
+    var cut = rest.search(/[,(]| for | to /), phrase = cut < 0 ? rest : rest.slice(0, cut), tail = cut < 0 ? '' : rest.slice(cut);
+    var c = phrase.match(/^(\s+)(head|bunch|bag|pack|sheet|ball|block|pouch|nest|tin|piece|stick|clove|slice|rasher|fillet|breast|thigh|loaf)\b/i);
+    function pl(w) { return /loaf$/i.test(w) ? w.replace(/f$/, 'ves') : /(s|x|ch|sh)$/i.test(w) ? w + 'es' : /o$/i.test(w) ? w + 'es' : /[^aeiou]y$/i.test(w) ? w.slice(0, -1) + 'ies' : w + 's'; }
+    if (c) return c[1] + pl(c[2]) + phrase.slice(c[0].length) + tail;
+    var m = phrase.match(/^(.*?)([A-Za-z]+)(\s*)$/);
+    if (!m || /s$/i.test(m[2])) return rest;
+    return m[1] + pl(m[2]) + m[3] + tail;
+  }
+  function scaleStep(str, f) {
+    if (f === 1) return str;
+    return String(str).replace(/\*\*(.+?)\*\*/g, function (all, inner) {
+      if (/\b(min|mins|minutes?|hours?|hrs?|seconds?)\b|°|\d\s*C\b/i.test(inner)) return all;
+      return '**' + scaleLead(inner, f) + '**';
+    });
+  }
+
   function slug(name) { return String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'meal'; }
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* optional */ } }
@@ -232,6 +291,7 @@
 
   // Static icon shapes (no user data goes into these strings).
   var PATHS = {
+    people: 'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',
     star: 'M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z',
     heart: 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z',
     eye: 'M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z',
@@ -261,8 +321,8 @@
   }
 
   var SHOPS = ['Aldi', 'Lidl', 'Tesco', "Sainsbury's", 'Asda', 'Morrisons', 'M&S', 'Waitrose', 'Co-op', 'Iceland', 'Ocado', 'Farmfoods', 'Home Bargains', 'B&M', 'Costco', 'Booths', 'Spar', 'Budgens', 'Londis', 'Whole Foods'];
-  var NAV = [['week', 'Plan', 'home'], ['shop', 'Shopping', 'cart'], ['recipes', 'Recipes', 'grid'], ['diary', 'Diary', 'diary'], ['me', 'Me', 'user']];
-  var state = { view: 'week', detail: null, shop: 'M&S', dinners: 5, portions: 2, favs: new Set(), filter: 'all',
+  var NAV = [['week', 'Plan', 'home'], ['shop', 'Shopping', 'cart'], ['recipes', 'Recipes', 'grid'], ['family', 'Family', 'people'], ['me', 'Me', 'user']];
+  var state = { viewPortions: {}, editPeople: false, feed: null, feedErr: '', feedBusy: false, view: 'week', detail: null, shop: 'M&S', dinners: 5, portions: 2, favs: new Set(), filter: 'all',
     busy: false, photoBusy: null, photoMsg: '', photoSlug: null, loadedProfile: false, status: '', statusErr: false, sync: '', navigated: false };
   var profile = { notes: [] };
   var meals = new Map();
@@ -276,13 +336,23 @@
     saveChain = saveChain.then(fn).catch(function () { setSync("That couldn't be saved. What's on screen is still fine."); });
     return saveChain;
   }
+  function people() {
+    var p = Array.isArray(profile.people) && profile.people.length ? profile.people : [{ name: 'Me', portions: profile.portions || 2, on: true }];
+    return p.map(function (x) { return { name: String(x.name || 'Someone'), portions: Math.max(1, Math.min(6, parseInt(x.portions, 10) || 1)), on: x.on !== false }; });
+  }
+  function syncPortions() {
+    var n = people().filter(function (x) { return x.on; }).reduce(function (a, x) { return a + x.portions; }, 0);
+    state.portions = Math.max(1, n || 1);
+  }
+  function savePeople(list) { profile.people = list; syncPortions(); saveProfile({ people: list, portions: state.portions }); render(); }
   function saveProfile(patch) {
     profile = Object.assign({}, profile, patch);
     if (refs) queue(function () { return refs.profile.set(profile); });
   }
   function patchMeal(slugKey, base, fn) {
-    var cur = Object.assign({}, meals.get(slugKey) || base || {});
+    var prev = meals.get(slugKey) || base || {}, cur = Object.assign({}, prev);
     var next = fn(cur);
+    familyEvent(slugKey, prev, next);
     meals.set(slugKey, next);
     render();
     if (refs) queue(function () { return refs.meals.doc(slugKey).set(next); });
@@ -323,7 +393,7 @@
   function parseHash() {
     var x = (location.hash || '').slice(1);
     if (x.indexOf('r-') === 0 && x.length > 2) return { detail: x.slice(2) };
-    if (['recipes', 'diary', 'shop', 'me', 'week'].indexOf(x) >= 0) return { view: x };
+    if (['recipes', 'diary', 'shop', 'me', 'week', 'family'].indexOf(x) >= 0) return { view: x };
     return {};
   }
   function route() {
@@ -346,7 +416,7 @@
         onclick: function () { state.shop = s; saveProfile({ shop: s }); render(); } }));
     });
     var steppers = h('div', { class: 'steppers' });
-    [['Dinners', 'dinners', 3, 7], ['Portions each', 'portions', 1, 6]].forEach(function (c) {
+    [['Dinners', 'dinners', 3, 7]].forEach(function (c) {
       var key = c[1], min = c[2], max = c[3];
       steppers.append(h('div', null,
         h('div', { class: 'cap', text: c[0] }),
@@ -355,6 +425,30 @@
           h('output', { class: 'val' }, String(state[key])),
           h('button', { type: 'button', class: 'step', 'aria-label': 'More ' + c[0].toLowerCase(), onclick: function () { state[key] = Math.min(max, state[key] + 1); if (key === 'portions') saveProfile({ portions: state.portions }); render(); } }, '+'))));
     });
+
+    // Who's eating: each person has their usual portions; the week is planned for the people ticked.
+    var ppl = people(), eat = h('div', { class: 'scroller', role: 'group', 'aria-label': "Who's eating" });
+    ppl.forEach(function (p, i) {
+      eat.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(p.on !== false), text: p.name + ' ×' + p.portions,
+        onclick: function () { var next = people().map(function (x, j) { return j === i ? Object.assign({}, x, { on: x.on === false }) : x; }); savePeople(next); } }));
+    });
+    var eatBox = h('div', null,
+      h('div', { class: 'sec' }, h('span', { class: 'cap', text: "Who's eating" }),
+        h('button', { type: 'button', class: 'link', onclick: function () { state.editPeople = !state.editPeople; render(); } }, state.editPeople ? 'Done' : 'Edit')),
+      h('div', { style: 'height:10px' }), eat,
+      h('p', { class: 'muted', text: state.portions + (state.portions === 1 ? ' portion' : ' portions') + ' per dinner' }));
+    if (state.editPeople) {
+      ppl.forEach(function (p, i) {
+        eatBox.append(h('div', { class: 'person-row' }, h('span', { text: p.name }),
+          h('div', { class: 'stepper' },
+            h('button', { type: 'button', class: 'step', 'aria-label': 'Fewer portions for ' + p.name, onclick: function () { savePeople(people().map(function (x, j) { return j === i ? Object.assign({}, x, { portions: Math.max(1, x.portions - 1) }) : x; })); } }, '−'),
+            h('output', { class: 'val' }, String(p.portions)),
+            h('button', { type: 'button', class: 'step', 'aria-label': 'More portions for ' + p.name, onclick: function () { savePeople(people().map(function (x, j) { return j === i ? Object.assign({}, x, { portions: Math.min(6, x.portions + 1) }) : x; })); } }, '+')),
+          ppl.length > 1 ? h('button', { type: 'button', class: 'link', onclick: function () { savePeople(people().filter(function (x, j) { return j !== i; })); } }, 'Remove') : null));
+      });
+      var pin = h('input', { type: 'text', placeholder: 'Add someone, e.g. Mum', 'aria-label': 'Name', autocomplete: 'off', id: 'person-input' });
+      eatBox.append(h('form', { class: 'add', onsubmit: function (ev) { ev.preventDefault(); var n = pin.value.trim(); if (!n) return; savePeople(people().concat([{ name: n.slice(0, 20), portions: 1, on: true }])); } }, pin, h('button', { type: 'submit' }, 'Add')));
+    }
 
     var liked = [];
     meals.forEach(function (v, k) { if (v && v.rating === 'like') liked.push([k, v]); });
@@ -379,6 +473,7 @@
       h('div', { class: 'stack' },
         h('div', null, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Shop' })), h('div', { style: 'height:10px' }), shops),
         steppers,
+        eatBox,
         h('div', null, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Fancy any favourites?' })), h('div', { style: 'height:10px' }), liked.length ? favs : h('p', { class: 'muted', text: 'Tap the heart on a recipe and it shows up here.' })),
         goBtn,
         h('div', { class: 'status-row' }, status, stop),
@@ -512,7 +607,7 @@
     var findBtn = h('button', { type: 'button', class: 'tool', onclick: function () { fillPhotos(true); } }, finder.running ? 'Finding photos...' : 'Find photos for ' + missing + ' recipe' + (missing === 1 ? '' : 's'));
     findBtn.disabled = finder.running || !missing || !has;
     var kids = [
-      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Settings' }), h('span', { class: 'muted', text: 'v9 · ' + nRec + ' recipes · ' + nPhoto + ' with photos · library ' + ((window.dinner && window.dinner.libVersion && window.dinner.libVersion()) || 'none') })),
+      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Settings' }), h('span', { class: 'muted', text: 'v10 · ' + nRec + ' recipes · ' + nPhoto + ' with photos · library ' + ((window.dinner && window.dinner.libVersion && window.dinner.libVersion()) || 'none') })),
       h('p', { class: 'muted', text: has ? 'Your API key is saved on this phone only.' : 'Planning and photos use your own Anthropic API key. It stays on this phone.' }),
       keyForm,
       h('p', { class: 'muted', text: 'Model' }), modelForm,
@@ -544,6 +639,7 @@
     var kids = [
       h('div', { class: 'stats' }, stat(recipes, 'Recipes'), stat(cooked, 'Cooked'), stat(liked, 'Liked')),
       h('div', null, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'What I know about your tastes' })), list, form)];
+    kids.splice(1, 0, h('button', { type: 'button', class: 'tool', onclick: function () { go('diary'); } }, icon('diary'), h('span', { text: 'Your diary' })));
     if (window.dinner) kids.push(settingsCard());
     return h('div', { class: 'stack' }, kids);
   }
@@ -553,7 +649,8 @@
     var wrap = h('div', { class: 'stack' }, h('div', null, h('button', { type: 'button', class: 'back', onclick: back }, icon('left'), 'Back')));
     if (!r) { wrap.append(h('div', { class: 'empty' }, h('h2', { text: 'Recipe not found' }), h('p', { text: 'It may not have loaded yet, or it was never saved.' }))); return wrap; }
     var meta = meals.get(key) || {}, cookedDates = meta.cooked || [], t = today(), cookedToday = cookedDates.indexOf(t) >= 0;
-    var bits = [r.time, r.serves].filter(Boolean).join(' · ');
+    var baseN = baseServes(r), viewN = state.viewPortions[key] || (plan && plan.meals && plan.meals.some(function (x) { return x.slug === key; }) ? plan.portions : state.portions) || baseN, factor = viewN / baseN;
+    var bits = [r.time, viewN + (viewN === 1 ? ' portion' : ' portions')].filter(Boolean).join(' · ');
     var bigPhoto = photoId(meta);
     if (bigPhoto) wrap.append(h('img', { class: 'backdrop', src: bigPhoto, alt: 'Photo of ' + r.name }));
     wrap.append(h('div', { class: 'd-head' }, poster(r), h('div', null, h('h1', { text: r.name }),
@@ -602,8 +699,14 @@
         sp.addEventListener('click', function () { toggleSpeak(r); });
         wrap.append(h('div', null, sp));
       }
-      var ing = h('ul'); (r.ingredients || []).forEach(function (i) { ing.append(h('li', { text: i })); });
-      var steps = h('ol'); r.steps.forEach(function (s) { steps.append(rich(h('li'), s)); });
+      var ing = h('ul'); (r.ingredients || []).forEach(function (i) { ing.append(h('li', { text: scaleLead(i, factor) })); });
+      var steps = h('ol'); r.steps.forEach(function (s) { steps.append(rich(h('li'), scaleStep(s, factor))); });
+      var pstep = h('div', { class: 'stepper' },
+        h('button', { type: 'button', class: 'step', 'aria-label': 'Fewer portions', onclick: function () { state.viewPortions[key] = Math.max(1, viewN - 1); render(); } }, '−'),
+        h('output', { class: 'val' }, String(viewN)),
+        h('button', { type: 'button', class: 'step', 'aria-label': 'More portions', onclick: function () { state.viewPortions[key] = Math.min(12, viewN + 1); render(); } }, '+'));
+      wrap.append(h('div', { class: 'portions-row' }, h('div', null, h('div', { class: 'cap', text: 'Portions' }), pstep),
+        h('p', { class: 'muted', text: factor === 1 ? 'Amounts below are for ' + viewN + (viewN === 1 ? ' portion.' : ' portions.') : 'Amounts scaled from the original ' + baseN + '-portion recipe.' })));
       wrap.append(h('div', { class: 'recipe' },
         h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Ingredients' })), ing,
         h('div', { style: 'height:20px' }),
@@ -670,6 +773,7 @@
     var content = state.detail ? detailView(state.detail)
       : state.view === 'recipes' ? recipesView()
       : state.view === 'diary' ? diaryView()
+      : state.view === 'family' ? familyView()
       : state.view === 'shop' ? shopView()
       : state.view === 'me' ? meView() : weekView();
     v.append(content);
@@ -994,6 +1098,92 @@
     }
   }
 
+  // ---------- family feed ----------
+  function famCfg() { var c = window.DINNER_CONFIG || {}; return c.supabaseUrl && c.supabaseKey ? c : null; }
+  function famMe() { try { return JSON.parse(lsGet('dinner-family') || '{}') || {}; } catch (e) { return {}; } }
+  function famHeaders(c) { return { apikey: c.supabaseKey, Authorization: 'Bearer ' + c.supabaseKey, 'Content-Type': 'application/json' }; }
+  function familyEvent(slugKey, prev, next) {
+    var c = famCfg(), me = famMe();
+    if (!c || !me.name || !me.code) return;
+    var ev = null;
+    if ((next.cooked || []).length > (prev.cooked || []).length) ev = { action: 'cooked' };
+    else if (next.stars && next.stars !== prev.stars) ev = { action: 'rated', stars: next.stars };
+    else if (next.rating === 'like' && prev.rating !== 'like') ev = { action: 'loved' };
+    else if (next.rating === 'dislike' && prev.rating !== 'dislike') ev = { action: 'not again' };
+    if (!ev) return;
+    var row = { family: me.code, person: me.name, slug: slugKey, dish: next.name || prev.name || slugKey, action: ev.action, stars: ev.stars || next.stars || null };
+    fetch(c.supabaseUrl.replace(/\/$/, '') + '/rest/v1/activity', { method: 'POST', headers: Object.assign(famHeaders(c), { Prefer: 'return=minimal' }), body: JSON.stringify(row) })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); state.feed = null; })
+      .catch(function () { state.feedErr = "Couldn't share that with the family just now."; });
+  }
+  async function loadFeed() {
+    var c = famCfg(), me = famMe();
+    if (!c || !me.code || state.feedBusy) return;
+    state.feedBusy = true; state.feedErr = ''; render();
+    try {
+      var r = await fetch(c.supabaseUrl.replace(/\/$/, '') + '/rest/v1/activity?select=*&order=created_at.desc&limit=100&family=eq.' + encodeURIComponent(me.code), { headers: famHeaders(c) });
+      if (!r.ok) throw new Error(r.status);
+      state.feed = await r.json();
+    } catch (e) { state.feedErr = "Couldn't load the family feed. Check your connection and try again."; }
+    state.feedBusy = false; render();
+  }
+  function ago(iso) {
+    var s = (Date.now() - Date.parse(iso)) / 1000;
+    if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + 'm ago'; if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+    if (s < 7 * 86400) return Math.floor(s / 86400) + 'd ago';
+    return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  }
+  function starsText(n) { return n ? '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n) : ''; }
+  function familySetup() {
+    var me = famMe();
+    var nameIn = h('input', { type: 'text', id: 'fam-name', value: me.name || '', placeholder: 'Your name, e.g. Reuben', 'aria-label': 'Your name', autocomplete: 'off' });
+    var codeIn = h('input', { type: 'text', id: 'fam-code', value: me.code || '', placeholder: 'Family code, e.g. harrison-kitchen', 'aria-label': 'Family code', autocomplete: 'off', autocapitalize: 'off' });
+    return h('form', { class: 'fam-form', onsubmit: function (ev) {
+      ev.preventDefault();
+      var n = nameIn.value.trim().slice(0, 24), cd = codeIn.value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
+      if (!n || cd.length < 6) { state.feedErr = 'Add your name and a family code of at least 6 letters or numbers.'; render(); return; }
+      lsSet('dinner-family', JSON.stringify({ name: n, code: cd })); state.feed = null; state.feedErr = ''; loadFeed();
+    } }, h('p', { class: 'muted', text: 'Everyone in the family uses the same family code. Share it with them along with the app link.' }), nameIn, codeIn, h('button', { type: 'submit', class: 'go' }, 'Join family'));
+  }
+  function familyView() {
+    var wrap = h('div', { class: 'stack' }), c = famCfg(), me = famMe();
+    wrap.append(h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Family' }), me.code ? h('span', { class: 'muted', text: me.name + ' · ' + me.code }) : null));
+    if (!c) { wrap.append(h('div', { class: 'empty' }, h('h2', { text: 'Family sharing is almost ready' }), h('p', { text: "It needs a free online database to share cooking between phones. Once it's set up, you'll see here what everyone is cooking and rating." }))); return wrap; }
+    if (!me.code || !me.name) { wrap.append(familySetup()); if (state.feedErr) wrap.append(h('p', { class: 'status err', text: state.feedErr })); return wrap; }
+    if (state.feed === null && !state.feedBusy && !state.feedErr) setTimeout(loadFeed, 0);
+    var feed = state.feed || [];
+    // Family favourites: average of each person's latest stars per dish.
+    var latest = {}; feed.forEach(function (e) { if (e.stars) { var k = e.slug + '|' + e.person; if (!latest[k]) latest[k] = e; } });
+    var agg = {}; Object.keys(latest).forEach(function (k) { var e = latest[k]; (agg[e.slug] = agg[e.slug] || { slug: e.slug, dish: e.dish, sum: 0, n: 0 }); agg[e.slug].sum += e.stars; agg[e.slug].n++; });
+    var top = Object.keys(agg).map(function (k) { return agg[k]; }).sort(function (a, b) { return b.sum / b.n - a.sum / a.n || b.n - a.n; }).slice(0, 10);
+    if (top.length) {
+      var strip = h('div', { class: 'favs', role: 'list', 'aria-label': 'Family favourites' });
+      top.forEach(function (t) {
+        var m = Object.assign({ name: t.dish }, meals.get(t.slug) || {}, { slug: t.slug });
+        strip.append(h('button', { type: 'button', class: 'pbtn fav', 'aria-label': t.dish + ', ' + (t.sum / t.n).toFixed(1) + ' stars', onclick: function () { if (meals.has(t.slug)) openDetail(t.slug); } }, poster(m), h('span', { class: 'fav-stars', text: '★ ' + (t.sum / t.n).toFixed(1) })));
+      });
+      wrap.append(h('div', null, h('p', { class: 'muted', text: 'Family favourites' }), strip));
+    }
+    var head = h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Recent activity' }), h('button', { type: 'button', class: 'link', onclick: function () { state.feed = null; loadFeed(); } }, state.feedBusy ? 'Loading...' : 'Refresh'));
+    wrap.append(head);
+    if (state.feedErr) wrap.append(h('p', { class: 'status err', text: state.feedErr }));
+    if (!feed.length && !state.feedBusy) wrap.append(h('p', { class: 'muted', text: 'Nothing yet. When anyone taps Cooked, Love it or gives stars, it shows up here.' }));
+    var list = h('ul', { class: 'feed' });
+    feed.forEach(function (e) {
+      var m = Object.assign({ name: e.dish }, meals.get(e.slug) || {}, { slug: e.slug });
+      var who = e.person === me.name ? 'You' : e.person;
+      var verb = e.action === 'cooked' ? 'cooked' : e.action === 'rated' ? 'rated' : e.action === 'loved' ? 'loved' : 'won\'t have again';
+      list.append(h('li', null, h('button', { type: 'button', class: 'feed-item', onclick: function () { if (meals.has(e.slug)) openDetail(e.slug); } },
+        poster(m, 'mini'),
+        h('div', { style: 'min-width:0' },
+          h('p', null, h('strong', { text: who }), document.createTextNode(' ' + verb + ' '), h('span', { class: 'dish', text: e.dish })),
+          h('p', { class: 'muted' }, (e.stars ? h('span', { class: 'gold', text: starsText(e.stars) + '  ' }) : null), document.createTextNode(ago(e.created_at)))))));
+    });
+    wrap.append(list);
+    wrap.append(h('button', { type: 'button', class: 'link', onclick: function () { lsSet('dinner-family', '{}'); state.feed = null; render(); } }, 'Change name or family'));
+    return wrap;
+  }
+
   // ---------- finding photos (standalone only) ----------
   var finder = { running: false, ctl: null, note: '' };
   function missingPhotos(force) {
@@ -1056,6 +1246,7 @@
         state.loadedProfile = true;
         if (profile.shop) state.shop = profile.shop;
         if (profile.portions) state.portions = profile.portions;
+        if (Array.isArray(profile.people) && profile.people.length) syncPortions();
       }
       if (document.activeElement && document.activeElement.id === 'note-input') return;
       render();
