@@ -1,4 +1,4 @@
-# Dinner Planner
+# Dinnerboxd
 
 A phone-first weekly dinner planner. Tap one button for the week's dinners, recipes and a shopping list for the shop you pick.
 Rate what you cooked and it plans around your tastes. Photos for new recipes are found automatically.
