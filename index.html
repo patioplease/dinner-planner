@@ -190,7 +190,7 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="shim.js?v=7"></script>
+<script src="shim.js?v=8"></script>
 <script>
 (function () {
   'use strict';
@@ -261,7 +261,7 @@
   }
 
   var SHOPS = ['M&S', 'Aldi', 'Lidl', "Sainsbury's", 'Tesco', 'Morrisons', 'Waitrose', 'Asda'];
-  var NAV = [['week', 'Week', 'home'], ['recipes', 'Recipes', 'grid'], ['diary', 'Diary', 'diary'], ['shop', 'Shopping', 'cart'], ['me', 'Me', 'user']];
+  var NAV = [['week', 'Plan', 'home'], ['shop', 'Shopping', 'cart'], ['recipes', 'Recipes', 'grid'], ['diary', 'Diary', 'diary'], ['me', 'Me', 'user']];
   var state = { view: 'week', detail: null, shop: 'M&S', dinners: 5, portions: 2, favs: new Set(), filter: 'all',
     busy: false, photoBusy: null, photoMsg: '', photoSlug: null, loadedProfile: false, status: '', statusErr: false, sync: '', navigated: false };
   var profile = { notes: [] };
@@ -467,14 +467,21 @@
     var wrap = h('div', { class: 'stack' });
     if (!plan) {
       wrap.append(h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Shopping list' })),
-        h('div', { class: 'empty' }, h('h2', { text: 'No list yet' }), h('p', { text: 'Plan a week and the combined list for your shop appears here, ready to tick off.' })));
+        h('div', { class: 'empty' }, h('h2', { text: 'No list yet' }), h('p', { text: 'Pick your shop on the Plan tab and tap the green button. Your list appears here straight away.' }),
+          h('button', { type: 'button', class: 'go', onclick: function () { go('week'); } }, 'Plan my week')));
       return wrap;
     }
     var when = new Date(plan.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
     wrap.append(h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Shopping list' }), h('span', { class: 'muted', text: plan.shop + ' · ' + when })));
+    var strip = h('div', { class: 'favs', role: 'list', 'aria-label': "This week's dinners" });
+    (plan.meals || []).forEach(function (pm) {
+      var m = Object.assign({}, meals.get(pm.slug) || {}, { name: pm.name, tags: pm.tags, slug: pm.slug });
+      strip.append(h('button', { type: 'button', class: 'pbtn fav', 'aria-label': pm.name, onclick: function () { openDetail(pm.slug); } }, poster(m)));
+    });
+    wrap.append(h('div', null, h('p', { class: 'muted', text: "This week's dinners: tap one for the recipe" }), strip));
     var key = 'dp-checked-' + plan.createdAt, done = new Set();
     try { JSON.parse(lsGet(key) || '[]').forEach(function (x) { done.add(x); }); } catch (e) { /* ignore */ }
-    if (plan.listPending && !(plan.shopping || []).length) wrap.append(h('p', { class: 'note', text: 'Writing your shopping list... it appears here in a few seconds.' }));
+    if (plan.listPending) wrap.append(h('p', { class: 'note', text: 'Claude is tidying this list into pack sizes. It updates in a few seconds unless you start ticking.' }));
     (plan.shopping || []).forEach(function (g, gi) {
       var box = h('section', { class: 'aisle' }, h('h3', { text: g.aisle }));
       g.items.forEach(function (it, ii) {
@@ -505,7 +512,7 @@
     var findBtn = h('button', { type: 'button', class: 'tool', onclick: function () { fillPhotos(true); } }, finder.running ? 'Finding photos...' : 'Find photos for ' + missing + ' recipe' + (missing === 1 ? '' : 's'));
     findBtn.disabled = finder.running || !missing || !has;
     var kids = [
-      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Settings' }), h('span', { class: 'muted', text: 'v7 · ' + nRec + ' recipes · ' + nPhoto + ' with photos · library ' + ((window.dinner && window.dinner.libVersion && window.dinner.libVersion()) || 'none') })),
+      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Settings' }), h('span', { class: 'muted', text: 'v8 · ' + nRec + ' recipes · ' + nPhoto + ' with photos · library ' + ((window.dinner && window.dinner.libVersion && window.dinner.libVersion()) || 'none') })),
       h('p', { class: 'muted', text: has ? 'Your API key is saved on this phone only.' : 'Planning and photos use your own Anthropic API key. It stays on this phone.' }),
       keyForm,
       h('p', { class: 'muted', text: 'Model' }), modelForm,
@@ -783,6 +790,71 @@
       'JSON SHAPE: {"shopping":[{"aisle":"Fruit and veg","items":["3 onions"]}],"pantryCheck":["ground cumin"]}'
     ].join('\n');
   }
+  // Instant, on-phone shopping list built from the recipes' ingredients.
+  var AISLES = ['Fruit and veg', 'Meat and fish', 'Dairy and eggs', 'Bakery', 'Tins and jars', 'Dry goods', 'Frozen'];
+  var PANTRY = /\b(oil|salt|^black pepper|salt and pepper|cumin|paprika|turmeric|garam masala|curry powder|chilli powder|chilli flakes|oregano|thyme|rosemary|mixed herbs|cinnamon|ground ginger|caraway|stock cube|stock$|soy sauce|fish sauce|oyster sauce|vinegar|honey|sugar|plain flour|self-raising flour|cornflour|mustard|worcestershire|tomato pur|sesame seeds|sweet chilli|ketchup|mayo|mayonnaise|bbq sauce|gochujang|sriracha|harissa|tahini|peanut butter|breadcrumbs|panko|gravy|suet|miso|ground almonds|dried)\b/i;
+  function aisleOf(n) {
+    if (/frozen/.test(n)) return 'Frozen';
+    if (/coconut milk|paste\b|pesto|houmous|sauce\b/.test(n)) return 'Tins and jars';
+    if (/noodle|pasta|spaghetti|linguine|tagliatelle|farfalle|penne/.test(n)) return 'Dry goods';
+    if (/chicken|turkey|beef|lamb|pork|steak|mince|sausage|bacon|lardon|pancetta|chorizo|\bham\b|salmon|\bcod\b|haddock|hake|basa|fish|prawn|mussel|mackerel|tuna|sea bass|falafel/.test(n)) return 'Meat and fish';
+    if (/\begg|milk|butter|cheese|cheddar|parmesan|mozzarella|feta|halloumi|yoghurt|cream|crème|creme|soured/.test(n)) return 'Dairy and eggs';
+    if (/bread|loaf|pitta|tortilla|wrap|naan|\bbuns?\b|\brolls?\b|flatbread|ciabatta|taco shell|sourdough|pastry/.test(n)) return 'Bakery';
+    if (/\btins?\b|passata|coconut milk|houmous|olives|capers|pineapple|baked beans|kidney beans|black beans|cannellini|butter beans|chickpeas|lentils/.test(n)) return 'Tins and jars';
+    if (/rice|pasta|spaghetti|penne|farfalle|linguine|tagliatelle|noodle|couscous|quinoa|barley|gnocchi|lasagne|grains|peanuts|almonds|seeds|apricots|risotto/.test(n)) return 'Dry goods';
+    return 'Fruit and veg';
+  }
+  var COUNTERS = /^(head|bunch|bag|pack|sheet|ball|block|pouch|nest|tin|piece|stick|clove)s?\b/;
+  function localList(keys, portions) {
+    var scale = (portions || 2) / 2, items = {}, order = [], pantry = {};
+    keys.forEach(function (k) {
+      ((meals.get(k) || {}).ingredients || []).forEach(function (raw) {
+        var line = String(raw).replace(/\([^)]*\)/g, '').replace(/ made up to.*$/, '').split(/,| to serve| for /)[0].replace(/\s+/g, ' ').trim();
+        if (!line || /^extra /i.test(line)) return;
+        var m = line.match(/^(\d+(?:\.\d+)?(?:\/\d+)?)(?:\s*[–-]\s*(\d+(?:\.\d+)?))?\s*(kg|g|ml|litres?|l|tbsp|tsp)?\s+(.+)$/i);
+        var qty = null, unit = '', name = line;
+        if (m) {
+          qty = m[2] ? parseFloat(m[2]) : (m[1].indexOf('/') > 0 ? m[1].split('/')[0] / m[1].split('/')[1] : parseFloat(m[1]));
+          unit = (m[3] || '').toLowerCase().replace(/^litres?$/, 'l'); name = m[4];
+        }
+        name = name.replace(/^x\s+/, '');
+        var multi = name.match(/^(\d+)(g|ml)\s+((?:tins?|pouch|pack|bag|jar)\b.*)$/);
+        var packCount = null;
+        if (multi) { var mw = multi[3].split(' '); packCount = qty || 1; name = multi[1] + multi[2] + ' ' + mw[0].replace(/s$/, '') + ' ' + mw.slice(1).join(' '); }
+        var test = name.toLowerCase();
+        if (PANTRY.test(test) && !/fresh|piece|thumb/.test(test)) { pantry[name.replace(/^(small |large )/i, '')] = 1; return; }
+        if (unit === 'tbsp' || unit === 'tsp') { qty = null; unit = ''; }
+        // "400g tin chopped tomatoes" counts tins, not grams.
+        var tin = (unit === 'g' || unit === 'ml') && name.match(/^(tins?|pouch|pack|ball|block|bag|jar)\b\s*(.*)$/);
+        if (tin) { name = qty + unit + ' ' + tin[1].replace(/s$/, '') + ' ' + tin[2]; unit = 'pack'; qty = 1; }
+        if (packCount !== null) { tin = true; unit = 'pack'; qty = packCount; }
+        var key = unit + '|' + test.replace(/^(small|large|medium|ripe) /, '').split(' ').map(function (w) { return w.replace(/(?<=o)es$|(?<=[cs]h)es$|s$/, ''); }).join(' ');
+        if (tin) key = 'pack|' + name.toLowerCase();
+        if (!items[key]) { items[key] = { qty: 0, unit: unit, name: name, has: qty !== null, aisle: aisleOf(test) }; order.push(key); }
+        if (qty !== null) items[key].qty += qty * scale; else items[key].has = items[key].has || false;
+        if (/s$/.test(name) && !/s$/.test(items[key].name)) items[key].name = name;
+      });
+    });
+    var groups = {};
+    order.forEach(function (key) {
+      var it = items[key], txt;
+      if (!it.has || !it.qty) txt = it.name.charAt(0).toUpperCase() + it.name.slice(1);
+      else if (it.unit === 'pack') { var n = Math.ceil(it.qty), p = it.name.split(' '); txt = n + ' x ' + p[0] + ' ' + (n > 1 ? p[1] + 's' : p[1]) + ' ' + p.slice(2).join(' '); }
+      else if (it.unit) { var q = it.unit === 'g' || it.unit === 'ml' ? Math.ceil(it.qty / 10) * 10 : Math.round(it.qty * 10) / 10; txt = q + it.unit + ' ' + it.name; }
+      else {
+        var c = Math.ceil(it.qty), nm = it.name;
+        if (c > 1 && COUNTERS.test(nm)) nm = nm.replace(COUNTERS, function (w) { return /s$/.test(w) ? w : w + 's'; });
+        else if (c > 1 && !/s$/.test(nm)) nm = /o$/.test(nm) ? nm + 'es' : nm + 's';
+        txt = c + ' ' + nm.replace(/loafs$/, 'loaves');
+      }
+      (groups[it.aisle] = groups[it.aisle] || []).push(txt.replace(/\s+/g, ' ').trim());
+    });
+    return {
+      shopping: AISLES.filter(function (a) { return groups[a]; }).map(function (a) { return { aisle: a, items: groups[a] }; }),
+      pantryCheck: Object.keys(pantry).slice(0, 30)
+    };
+  }
+
   // Instant, on-phone choice of dinners from the library. No AI needed.
   function groupOf(m) {
     var t = ((m.name || '') + ' ' + (m.tags || []).join(' ')).toLowerCase();
@@ -845,8 +917,9 @@
       plan = {
         createdAt: createdAt, shop: state.shop, portions: state.portions, listPending: true,
         meals: picks.map(function (k) { var v = meals.get(k); return { name: v.name, slug: k, blurb: v.blurb || '', tags: (v.tags || []).slice(0, 3), cookEarly: v.cookEarly === true, time: v.time || '', ingredients: v.ingredients || [], steps: v.steps || [] }; }),
-        shopping: [], pantryCheck: [], note: pick && pick.note ? String(pick.note) : ''
+        shopping: [], pantryCheck: [], note: ''
       };
+      var quick = localList(picks, state.portions); plan.shopping = quick.shopping; plan.pantryCheck = quick.pantryCheck;
       state.favs.clear();
       picks.forEach(function (k) {
         var doc = Object.assign({}, meals.get(k), { timesPlanned: (meals.get(k).timesPlanned || 0) + 1, lastPlanned: createdAt });
@@ -857,21 +930,22 @@
       if (refs) queue(function () { return refs.plan.set(first); });
       if (window.dinner && window.dinner.settings.getAutoPhotos()) setTimeout(function () { fillPhotos(false); }, 300);
       // The dinners are ready: show them now and write the shopping list in the background.
-      state.status = plan.meals.length + ' dinners for ' + plan.shop + '. Writing the shopping list...'; state.statusErr = false;
+      state.status = plan.meals.length + ' dinners for ' + plan.shop + '. Your shopping list is ready.'; state.statusErr = false;
       ctl = null; setBusy(false);
+      go('shop');
       try {
         var list = await sample.json(shopPrompt(picks), { cache: false });
-        if (plan && plan.createdAt === createdAt) {
+        var ticked = []; try { ticked = JSON.parse(lsGet('dp-checked-' + createdAt) || '[]'); } catch (e3) { /* ignore */ }
+        if (plan && plan.createdAt === createdAt && !ticked.length) {
           plan = Object.assign({}, plan, { listPending: false,
             shopping: (Array.isArray(list && list.shopping) ? list.shopping : []).filter(function (g) { return g && g.aisle && strs(g.items).length; }).map(function (g) { return { aisle: String(g.aisle), items: strs(g.items) }; }),
             pantryCheck: strs(list && list.pantryCheck) });
           var done = plan;
           if (refs) queue(function () { return refs.plan.set(done); });
-          state.status = 'Done. ' + plan.meals.length + ' dinners for ' + plan.shop + ', shopping list ready.';
+          state.status = 'Done. ' + plan.meals.length + ' dinners for ' + plan.shop + '. Shopping list tidied up.';
         }
-      } catch (e2) {
-        state.status = "Dinners are ready, but the shopping list didn't come through. Plan again to retry."; state.statusErr = true;
-      }
+      } catch (e2) { /* the instant list stays */ }
+      if (plan && plan.createdAt === createdAt && plan.listPending) { plan = Object.assign({}, plan, { listPending: false }); var fin = plan; if (refs) queue(function () { return refs.plan.set(fin); }); }
       render();
     } catch (e) {
       var code = e && e.code;
@@ -1009,7 +1083,6 @@
     var user = got[2];
     if (user) { try { uid = await user.id(); } catch (e) { uid = null; } }
     if (!sample) { state.status = 'Planning needs this page opened in Claude.'; state.statusErr = true; }
-    else if (window.dinner && !window.dinner.settings.getKey()) { state.status = 'First, add your Anthropic API key in the Me tab.'; state.statusErr = true; }
     if (db && uid) {
       var base = db.doc('data/users/' + uid + '/profile');
       refs = { profile: base, meals: base.collection('meals'), plan: base.collection('plans').doc('current') };

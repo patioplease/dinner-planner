@@ -1,6 +1,6 @@
 // Offline support. App files are network-first (so updates show up straight away), photos are cache-first.
 // Bump CACHE on every release.
-var CACHE = 'dinner-v7';
+var CACHE = 'dinner-v8';
 var SHELL = ['./', 'index.html', 'shim.js', 'seed.json', 'library.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {
