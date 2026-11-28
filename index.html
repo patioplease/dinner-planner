@@ -152,6 +152,8 @@
   .pantry-chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .pantry-chips .chip { min-height: 36px; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
   .pantry-chips .chip .ico svg { width: 16px; height: 16px; }
+  .pantry-chips .chip { max-width: 100%; white-space: normal; text-align: left; line-height: 1.25; padding-block: 7px; }
+  .pantry-chips .chip.out[aria-pressed="true"] { background: #E6392E; border-color: #E6392E; color: #fff; }
   .start-box { border-top: 1px solid var(--line); padding-top: 14px; min-width: 0; max-width: 100%; }
   .card > * { min-width: 0; }
   .start-box .sec { border: 0; padding: 0; margin-bottom: 8px; }
@@ -323,8 +325,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=33"></script>
-<script src="shim.js?v=33"></script>
+<script src="config.js?v=34"></script>
+<script src="shim.js?v=34"></script>
 <script>
 (function () {
   'use strict';
@@ -923,10 +925,10 @@
       var chips = h('div', { class: 'pantry-chips' });
       pantry.forEach(function (p) {
         var on = need.indexOf(p) >= 0;
-        chips.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick: function () {
+        chips.append(h('button', { type: 'button', class: 'chip out', 'aria-pressed': String(on), 'aria-label': p + (on ? ', out of it, on the list' : ''), onclick: function () {
           var n = need.filter(function (x) { return x !== p; }); if (!on) n.push(p);
           lsSet(needKey, JSON.stringify(n)); render();
-        } }, on ? icon('check') : null, h('span', { text: p.charAt(0).toUpperCase() + p.slice(1) })));
+        } }, on ? icon('close') : null, h('span', { text: p.charAt(0).toUpperCase() + p.slice(1) })));
       });
       wrap.append(h('section', { class: 'pantry' },
         h('h3', { text: 'From the cupboard' }),
@@ -960,7 +962,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v33 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v34 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
