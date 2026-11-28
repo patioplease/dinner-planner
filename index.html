@@ -339,8 +339,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=42"></script>
-<script src="shim.js?v=42"></script>
+<script src="config.js?v=43"></script>
+<script src="shim.js?v=43"></script>
 <script>
 (function () {
   'use strict';
@@ -1145,7 +1145,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v42 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v43 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -2125,7 +2125,7 @@
     if ((next.cooked || []).length > (prev.cooked || []).length) ev = { action: 'cooked' };
     else if (next.stars && next.stars !== prev.stars) ev = { action: 'rated', stars: next.stars };
     else if (next.rating === 'like' && prev.rating !== 'like') ev = { action: 'loved' };
-    else if (next.rating === 'dislike' && prev.rating !== 'dislike') ev = { action: 'not again' };
+    else if (next.rating === 'dislike' && prev.rating !== 'dislike' && (next.cooked || []).length) ev = { action: 'not again' };
     if (!ev) return;
     // Share each thing once per dish per day, so tapping Cooked (or a rating) again doesn't flood your friends' feed.
     var sent = {}; try { sent = JSON.parse(lsGet('dinner-feed-sent') || '{}'); } catch (e) { sent = {}; }
@@ -2191,7 +2191,9 @@
     if (!c) { wrap.append(h('div', { class: 'empty' }, h('h2', { text: 'Friends sharing is almost ready' }), h('p', { text: "It needs a free online database to share cooking between phones. Once it's set up, you'll see here what everyone is cooking and rating." }))); return wrap; }
     if (!me.code || !me.name) { wrap.append(familySetup()); if (state.feedErr) wrap.append(h('p', { class: 'status err', text: state.feedErr })); return wrap; }
     if (state.feed === null && !state.feedBusy && !state.feedErr) setTimeout(loadFeed, 0);
-    var feed = state.feed || [];
+    // "Won't have again" only counts from someone who actually cooked the dish.
+    var cookedBy = {}; (state.feed || []).forEach(function (e) { if (e.action === 'cooked') cookedBy[e.slug + '|' + e.person] = 1; });
+    var feed = (state.feed || []).filter(function (e) { return e.action !== 'not again' || cookedBy[e.slug + '|' + e.person]; });
     // Family favourites: average of each person's latest stars per dish.
     var latest = {}; feed.forEach(function (e) { if (e.stars) { var k = e.slug + '|' + e.person; if (!latest[k]) latest[k] = e; } });
     var agg = {}; Object.keys(latest).forEach(function (k) { var e = latest[k]; (agg[e.slug] = agg[e.slug] || { slug: e.slug, dish: e.dish, sum: 0, n: 0 }); agg[e.slug].sum += e.stars; agg[e.slug].n++; });
