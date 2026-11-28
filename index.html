@@ -179,6 +179,10 @@
   .tbtn { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; width: 30px; height: 30px; margin: -4px 2px 0 6px; border-radius: 50%; border: 1px solid var(--green); background: transparent; color: var(--green); cursor: pointer; padding: 0; }
   .tbtn .ico svg { width: 17px; height: 17px; }
   .cook-step .tbtn { width: 38px; height: 38px; } .cook-step .tbtn .ico svg { width: 22px; height: 22px; }
+  .timer-dock > * { min-width: 0; }
+  .timer-dock { max-height: 40vh; overflow-y: auto; }
+  .timer-dock .ctimer { padding: 8px 12px; font-size: 17px; }
+  .ctimer .tleft { flex: none; }
   .timer-dock { position: fixed; left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 40; display: grid; gap: 6px; }
   .timer-dock .ctimer { box-shadow: 0 6px 20px rgba(0,0,0,.4); }
   .ctimer .link { margin-left: 14px; }
@@ -319,8 +323,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=32"></script>
-<script src="shim.js?v=32"></script>
+<script src="config.js?v=33"></script>
+<script src="shim.js?v=33"></script>
 <script>
 (function () {
   'use strict';
@@ -565,8 +569,8 @@
       box = dock; if (!box) return;
     } else if (dock) dock.remove();
     box.replaceChildren();
-    timers.forEach(function (t) {
-      box.append(h('div', { class: 'ctimer' + (t.done ? ' done' : '') }, h('span', { class: 'tname', text: t.name }), h('span', { text: t.done ? 'Done: ' + t.label : fmtClock((t.end - Date.now()) / 1000) }),
+    timers.slice().sort(function (a, b) { return (a.done ? 0 : 1) - (b.done ? 0 : 1) || a.end - b.end; }).forEach(function (t) {
+      box.append(h('div', { class: 'ctimer' + (t.done ? ' done' : '') }, h('span', { class: 'tname', text: t.name }), h('span', { class: 'tleft', text: t.done ? 'Done' : fmtClock((t.end - Date.now()) / 1000) }),
         h('button', { type: 'button', class: 'link', 'aria-label': 'Clear timer', text: t.done ? 'OK' : 'Cancel', onclick: function () { timers = timers.filter(function (x) { return x !== t; }); if (!timers.length) { clearInterval(timerTick); timerTick = null; } paintTimers(); } })));
     });
   }
@@ -579,7 +583,23 @@
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && cook) holdScreen(true); });
   // Method text with a timer button right after every cooking time ("simmer for 20 mins [⏱]").
-  function richWithTimers(el, text, name) {
+  // A short name for a timer from the words around the time: "Add the leek and fry for 5 mins" -> "Fry the leek".
+  function timerName(text, idx, stepNo) {
+    var sentStart = Math.max(text.lastIndexOf('. ', idx) + 2, 0), before = text.slice(sentStart, idx);
+    var bolds = []; before.replace(/\*\*(.+?)\*\*/g, function (a, b) { bolds.push(b); });
+    var clause = before.split(/,|;|\s+then\s+|\s+and\s+|\s+or\s+|\s+–\s+/).pop() || before;
+    var clean = function (x) { return x.replace(/\*\*/g, '').replace(/\b(?:\d+(?:[.\/]\d+)?|[½¼¾⅓⅔])\s*(?:x\s*)?(?:\d+\s*)?(?:kg|g|ml|l|tbsp|tsp)?\s+/gi, '').replace(/\s+/g, ' ').trim(); };
+    var phrase = clean(clause).replace(/\s+(?:for|about|another|a further|around|roughly|approx\.?|over|in|after|at least|up to)(?:\s+(?:a|another|about|around|further))?\s*$/i, '').replace(/\s+(?:for|about)\s*$/i, '');
+    if (!/\*\*/.test(clause) && bolds.length) {
+      var ing = clean(bolds[bolds.length - 1]).replace(/^(?:small|large|medium)\s+/i, '');
+      if (ing && phrase.toLowerCase().indexOf(ing.toLowerCase()) < 0) phrase = phrase ? phrase + ' the ' + ing : ing;
+    }
+    phrase = phrase.replace(/^(?:meanwhile|now|then|next|finally|carefully|gently)\s+/i, '').trim();
+    if (phrase.length < 3) phrase = 'Step ' + stepNo;
+    if (phrase.length > 38) phrase = phrase.slice(0, 36).replace(/\s+\S*$/, '') + '…';
+    return phrase.charAt(0).toUpperCase() + phrase.slice(1);
+  }
+  function richWithTimers(el, text, name, stepNo) {
     var re = /(\d+(?:\.\d+)?(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?\s*(?:hrs?|hours?|mins?|minutes?)\b)/gi, last = 0, m;
     var plain = String(text);
     while ((m = re.exec(plain))) {
@@ -587,7 +607,8 @@
       var inBold = (plain.slice(0, m.index).split('**').length - 1) % 2 === 1;
       if (!tm || inBold) continue;
       rich(el, plain.slice(last, m.index + m[0].length));
-      el.append(h('button', { type: 'button', class: 'tbtn', 'aria-label': 'Start a ' + tm.label + ' timer', onclick: (function (t) { return function (ev) { ev.stopPropagation(); startTimer(name, t); }; })(tm) }, icon('clock')));
+      var label = timerName(plain, m.index, stepNo);
+      el.append(h('button', { type: 'button', class: 'tbtn', 'aria-label': 'Start a ' + tm.label + ' timer: ' + label, onclick: (function (t, lb) { return function (ev) { ev.stopPropagation(); startTimer(lb, t); }; })(tm, label) }, icon('clock')));
       last = m.index + m[0].length;
     }
     rich(el, plain.slice(last));
@@ -609,7 +630,11 @@
       var tms = timersIn(String(steps[i]).replace(/\*\*/g, ''));
       if (tms.length) {
         var tb = h('div', { class: 'cook-tms' });
-        tms.forEach(function (tm) { tb.append(h('button', { type: 'button', class: 'pill', onclick: function () { startTimer(r.name, tm); } }, icon('clock'), h('span', { text: 'Start ' + tm.label + ' timer' }))); });
+        var plainStep = String(steps[i]);
+        tms.forEach(function (tm) {
+          var at = plainStep.indexOf(tm.label), lb = at >= 0 ? timerName(plainStep, at, i + 1) : 'Step ' + (i + 1);
+          tb.append(h('button', { type: 'button', class: 'pill', onclick: function () { startTimer(lb, tm); } }, icon('clock'), h('span', { text: lb + ' · ' + tm.label })));
+        });
         body.append(tb);
       }
     }
@@ -935,7 +960,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v32 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v33 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1031,7 +1056,7 @@
       }
       wrap.append(toolsRow);
       var ing = h('ul'); (r.ingredients || []).forEach(function (i) { ing.append(h('li', { text: scaleLead(i, factor) })); });
-      var steps = h('ol'); r.steps.forEach(function (s) { steps.append(richWithTimers(h('li'), scaleStep(s, factor), r.name)); });
+      var steps = h('ol'); r.steps.forEach(function (s, si) { steps.append(richWithTimers(h('li'), scaleStep(s, factor), r.name, si + 1)); });
       var pstep = h('div', { class: 'stepper' },
         h('button', { type: 'button', class: 'step', 'aria-label': 'Fewer portions', onclick: function () { state.viewPortions[key] = Math.max(1, viewN - 1); render(); } }, '−'),
         h('output', { class: 'val' }, String(viewN)),
