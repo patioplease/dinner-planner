@@ -177,6 +177,7 @@
   .tonight { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; display: grid; gap: 4px; margin-bottom: 6px; }
   .tonight p { margin: 0; } .tonight a { color: var(--fg); }
   .hot { display: grid; gap: 6px; justify-items: start; }
+  .daylbl { font-weight: 600; color: var(--green); letter-spacing: .04em; }
   .cookthis { margin-top: 6px; }
   .feed li { display: grid; gap: 4px; }
   .cookmode { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; grid-template-rows: auto auto 1fr auto auto; padding: calc(env(safe-area-inset-top, 0px) + 12px) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(16px, env(safe-area-inset-left, 0px)); gap: 12px; }
@@ -338,8 +339,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=40"></script>
-<script src="shim.js?v=40"></script>
+<script src="config.js?v=41"></script>
+<script src="shim.js?v=41"></script>
 <script>
 (function () {
   'use strict';
@@ -1013,8 +1014,21 @@
     var search = h('input', { class: 'search', id: 'recipe-search', type: 'search', placeholder: 'Search ' + all.length + ' recipes or ingredients', value: state.q || '', 'aria-label': 'Search recipes' });
     search.addEventListener('input', function () { state.q = search.value; state.recipeLimit = 48; render(); var el = $('#recipe-search'); if (el) { el.focus(); var n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) { /* ignore */ } } });
     var more = list.length > shown ? h('button', { type: 'button', class: 'pill more', text: 'Show more (' + (list.length - shown) + ' left)', onclick: function () { state.recipeLimit = shown + 48; render(); } }) : null;
+    // This week's dinners first, in day order, with the day under each.
+    var week = null;
+    if (plan && plan.meals && plan.meals.length && !q) {
+      var dd = planDays(), wk = h('div', { class: 'favs', role: 'list', 'aria-label': "This week's dinners" });
+      plan.meals.slice().sort(function (a, b) { return (dd[a.slug] || 'z') < (dd[b.slug] || 'z') ? -1 : 1; }).forEach(function (pm) {
+        var m = Object.assign({}, meals.get(pm.slug) || {}, { name: pm.name, tags: pm.tags, slug: pm.slug });
+        var lbl = dd[pm.slug] ? dayLabel(dd[pm.slug]).replace(/ \d+ \w+$/, '') : '';
+        wk.append(h('div', { class: 'hot', role: 'listitem' }, h('button', { type: 'button', class: 'pbtn fav', 'aria-label': pm.name + (lbl ? ', ' + lbl : ''), onclick: function () { openDetail(pm.slug); } }, poster(m)),
+          lbl ? h('span', { class: 'muted small daylbl', text: lbl }) : null));
+      });
+      week = h('div', null, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'This week' }), h('span', { class: 'muted', text: plan.meals.length + ' dinners' })), wk);
+    }
     return h('div', { class: 'stack' },
-      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Recipes' }), h('span', { class: 'muted', text: list.length + (list.length === 1 ? ' recipe' : ' recipes') })),
+      week,
+      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'All recipes' }), h('span', { class: 'muted', text: list.length + (list.length === 1 ? ' recipe' : ' recipes') })),
       search, bar,
       list.length ? grid : null, more, list.length ? null : h('div', { class: 'empty' }, h('h2', { text: 'Nothing here' }), h('p', { text: state.filter === 'all' ? 'Plan a week and every recipe is saved here.' : 'No recipes match this filter yet.' })));
   }
@@ -1133,7 +1147,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v40 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v41 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
