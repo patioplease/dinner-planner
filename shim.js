@@ -7,7 +7,7 @@
 
   var P = 'dinner-v1:';
   var API = 'https://api.anthropic.com/v1/messages';
-  var DEFAULT_MODEL = 'claude-sonnet-5-5';
+  var DEFAULT_MODEL = 'claude-haiku-5-5';
 
   function lsGet(k) { try { var v = localStorage.getItem(P + k); return v === null ? null : JSON.parse(v); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(P + k, JSON.stringify(v)); return true; } catch (e) { return false; } }

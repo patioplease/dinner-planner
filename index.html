@@ -146,6 +146,8 @@
 
   /* rows */
   .rows { display: grid; }
+  .hero { margin: 0; position: relative; }
+  .hero figcaption { position: absolute; left: 10px; bottom: 10px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; padding: 3px 8px; border-radius: 999px; }
   .deal { position: fixed; inset: 0; z-index: 50; background: rgba(10, 12, 15, .72); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); opacity: 0; overflow: hidden; pointer-events: none; }
   .deal-title { position: absolute; left: 0; right: 0; top: 22vh; text-align: center; font: 700 24px var(--serif); color: #fff; opacity: 0; }
   .deal-card { position: absolute; left: 0; top: 0; opacity: 0; will-change: transform; filter: drop-shadow(0 10px 18px rgba(0,0,0,.5)); }
@@ -267,8 +269,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=18"></script>
-<script src="shim.js?v=18"></script>
+<script src="config.js?v=19"></script>
+<script src="shim.js?v=19"></script>
 <script>
 (function () {
   'use strict';
@@ -713,7 +715,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v18 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v19 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -759,7 +761,7 @@
     var baseN = baseServes(r), viewN = state.viewPortions[key] || (plan && plan.meals && plan.meals.some(function (x) { return x.slug === key; }) ? plan.portions : state.portions) || baseN, factor = viewN / baseN;
     var bits = [r.time, viewN + (viewN === 1 ? ' portion' : ' portions')].filter(Boolean).join(' · ');
     var bigPhoto = photoId(meta);
-    if (bigPhoto) wrap.append(h('img', { class: 'backdrop', src: bigPhoto, alt: 'Photo of ' + r.name }));
+    if (bigPhoto) wrap.append(h('figure', { class: 'hero' }, h('img', { class: 'backdrop', src: bigPhoto, alt: (meta.photoBorrowed ? 'Photo of a similar dish to ' : 'Photo of ') + r.name }), meta.photoBorrowed ? h('figcaption', { text: 'Photo of a similar dish' }) : null));
     wrap.append(h('div', { class: 'd-head' }, poster(r), h('div', null, h('h1', { text: r.name }),
       bits ? h('p', { class: 'd-meta', text: bits }) : null,
       r.tags && r.tags.length ? h('div', { class: 'tags' }, r.tags.map(function (x) { return h('span', { class: 'tag', text: x }); })) : null)));
@@ -1177,6 +1179,18 @@
     }).catch(function () { /* animation interrupted */ }).then(function () { layer.remove(); });
   }
 
+  // ---------- instant photo: borrow the closest dish's photo ----------
+  function similarPhoto(m) {
+    var f = featuresOf(m), best = null, bestS = 0;
+    meals.forEach(function (o, k) {
+      if (!o || o.photoBorrowed || !photoId(o) || o.name === m.name) return;
+      var g = featuresOf(o), s = 0;
+      Object.keys(f).forEach(function (x) { if (g[x]) s += (x.indexOf('style:') === 0 ? 3 : x.indexOf('protein:') === 0 ? 2 : 1) * f[x] * g[x]; });
+      if (s > bestS) { bestS = s; best = o.photo; }
+    });
+    return bestS >= 2 ? best : null;
+  }
+
   // ---------- swapping or removing one dinner ----------
   function rebuildList() {
     var picks = plan.meals.map(function (x) { return x.slug; });
@@ -1363,6 +1377,7 @@
           blurb: m.blurb, tags: m.tags, time: m.time, serves: snapshot.portions + (snapshot.portions === 1 ? ' portion' : ' portions'),
           ingredients: m.ingredients, steps: m.steps
         });
+        if (!doc.photo) { var sp = similarPhoto(doc); if (sp) { doc.photo = sp; doc.photoBorrowed = true; } }
         meals.set(m.slug, doc);
         if (refs) queue(function () { return refs.meals.doc(m.slug).set(doc); });
       });
@@ -1472,7 +1487,7 @@
     var out = [], weekAgo = Date.now() - 7 * 864e5;
     var inPlan = {}; ((plan && plan.meals) || []).forEach(function (p) { inPlan[p.slug] = true; });
     meals.forEach(function (m, k) {
-      if (!m || !m.name || photoId(m)) return;
+      if (!m || !m.name || (photoId(m) && !m.photoBorrowed)) return;
       if (!force && m.photoTried && Date.parse(m.photoTried) > weekAgo) return;
       out.push(k);
     });
@@ -1485,7 +1500,7 @@
     var keys = missingPhotos(force);
     if (!keys.length) { finder.note = force ? 'Every recipe already has a photo.' : ''; render(); return; }
     finder.running = true; finder.ctl = new AbortController();
-    var found = 0, done = 0, fatal = null, next = 0, total = keys.length;
+    var found = 0, done = 0, fatal = null, next = 0, total = keys.length, rateWaits = 0;
     function progress() { finder.note = 'Finding photos: ' + done + ' of ' + total + ' done' + (found ? ', ' + found + ' added' : '') + '...'; render(); }
     async function worker() {
       while (!fatal && next < keys.length) {
@@ -1494,12 +1509,20 @@
           var blob = await window.dinner.findPhoto(m.name, m.tags || [], finder.ctl.signal);
           if (blob) {
             var up = await assets.upload(blob);
-            patchMeal(k, null, function (cur) { cur.photo = up.id; delete cur.photoTried; return cur; }); found++;
+            patchMeal(k, null, function (cur) { cur.photo = up.id; delete cur.photoTried; delete cur.photoBorrowed; return cur; }); found++;
           } else patchMeal(k, null, function (cur) { cur.photoTried = new Date().toISOString(); return cur; });
+          rateWaits = 0;
         } catch (e) {
           var code = e && e.code;
+          if (code === 'rate_limited' && rateWaits < 2) {
+            // Anthropic says slow down: pause, then try the same dish again.
+            rateWaits++; next--; finder.note = 'Photo search is pausing for a moment (busy)...'; render();
+            await new Promise(function (r) { setTimeout(r, 30000 * rateWaits); });
+            continue;
+          }
           if (code === 'cancelled') fatal = fatal || 'Stopped.';
-          else if (code === 'bad_key' || code === 'no_key' || code === 'no_credit' || code === 'rate_limited') fatal = fatal || ERR[code];
+          else if (code === 'rate_limited') fatal = fatal || "Photo search paused because Anthropic is busy. It'll carry on next time you plan.";
+          else if (code === 'bad_key' || code === 'no_key' || code === 'no_credit') fatal = fatal || ERR[code];
           else {
             // A real failure, not "no match": show it, and don't mark the recipe as tried.
             var why = (e && e.status ? e.status + ' ' : '') + String((e && (e.message || e.code)) || e).replace(/\s+/g, ' ').slice(0, 260);
@@ -1511,7 +1534,7 @@
       }
     }
     progress();
-    await Promise.all([worker(), worker(), worker()]);
+    await worker();
     finder.running = false; finder.ctl = null;
     finder.note = fatal || (found ? 'Added ' + found + ' photo' + (found === 1 ? '' : 's') + '.' : "Couldn't find a good match this time.");
     render();
