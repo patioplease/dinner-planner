@@ -177,6 +177,8 @@
   .tonight { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; display: grid; gap: 4px; margin-bottom: 6px; }
   .tonight p { margin: 0; } .tonight a { color: var(--fg); }
   .hot { display: grid; gap: 6px; justify-items: start; }
+  .tagx { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font: inherit; }
+  .tagx .ico svg { width: 14px; height: 14px; }
   .daylbl { font-weight: 600; color: var(--green); letter-spacing: .04em; }
   .cookthis { margin-top: 6px; }
   .feed li { display: grid; gap: 4px; }
@@ -339,8 +341,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=43"></script>
-<script src="shim.js?v=43"></script>
+<script src="config.js?v=44"></script>
+<script src="shim.js?v=44"></script>
 <script>
 (function () {
   'use strict';
@@ -1145,7 +1147,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v43 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v44 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1175,7 +1177,13 @@
         var box = h('div', null, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Learned from your ratings' }), h('span', { class: 'muted small', text: t.rated + (t.rated === 1 ? ' dish rated' : ' dishes rated') })));
         if (!t.likes.length && !t.dislikes.length) { box.append(h('p', { class: 'muted', style: 'margin-top:8px', text: 'Rate a few dinners (stars, Love it, Not again, Cooked) and the planner starts leaning towards what you enjoy.' })); return box; }
         if (t.likes.length) box.append(h('p', { class: 'muted small', style: 'margin-top:10px', text: 'More of' }), h('div', { class: 'tags' }, t.likes.map(function (x) { return h('span', { class: 'tag good', text: x }); })));
-        if (t.dislikes.length) box.append(h('p', { class: 'muted small', style: 'margin-top:10px', text: 'Less of' }), h('div', { class: 'tags' }, t.dislikes.map(function (x) { return h('span', { class: 'tag bad', text: x }); })));
+        if (t.dislikeItems.length) box.append(h('p', { class: 'muted small', style: 'margin-top:10px', text: 'Less of (tap \u2715 to stop avoiding it)' }), h('div', { class: 'tags' }, t.dislikeItems.map(function (x) {
+          return h('button', { type: 'button', class: 'tag bad tagx', 'aria-label': 'Stop avoiding ' + x.label, onclick: function () {
+            var tw = tasteModel().w, same = Object.keys(tw).filter(function (k) { return tw[k] < 0 && featLabel(k) === x.label; }); var ig = ((profile && profile.tasteIgnore) || []).concat(same.length ? same : [x.key]); saveProfile({ tasteIgnore: ig }); tasteCache = null; render();
+          } }, h('span', { text: x.label }), icon('close'));
+        })));
+        var ignored = (profile && profile.tasteIgnore) || [];
+        if (ignored.length) box.append(h('button', { type: 'button', class: 'link small', style: 'margin-top:8px', text: 'Bring back what you removed', onclick: function () { saveProfile({ tasteIgnore: [] }); tasteCache = null; render(); } }));
         return box;
       })()];
     kids.splice(1, 0, h('button', { type: 'button', class: 'tool', onclick: function () { go('diary'); } }, icon('diary'), h('span', { text: 'Your diary' })));
@@ -1644,6 +1652,8 @@
       var f = featuresOf(m), keys = Object.keys(f), norm = Math.sqrt(keys.length || 1);
       keys.forEach(function (k) { w[k] = (w[k] || 0) + sig * f[k] / norm; });
     });
+    // "Less of" things you've removed in the Me tab stop counting against dishes.
+    ((profile && profile.tasteIgnore) || []).forEach(function (k) { if (w[k] < 0) delete w[k]; });
     tasteCache = { w: w, rated: rated };
     return tasteCache;
   }
@@ -1662,9 +1672,10 @@
   function tasteSummary() {
     var t = tasteModel(), keys = Object.keys(t.w).filter(function (k) { return Math.abs(t.w[k]) >= 1.2; });
     var likes = keys.filter(function (k) { return t.w[k] > 0; }).sort(function (a, b) { return t.w[b] - t.w[a]; }).slice(0, 8).map(featLabel);
-    var dislikes = keys.filter(function (k) { return t.w[k] < 0; }).sort(function (a, b) { return t.w[a] - t.w[b]; }).slice(0, 6).map(featLabel);
+    var badKeys = keys.filter(function (k) { return t.w[k] < 0; }).sort(function (a, b) { return t.w[a] - t.w[b]; }).slice(0, 6);
     function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
-    return { likes: uniq(likes).slice(0, 7), dislikes: uniq(dislikes).slice(0, 5), rated: t.rated };
+    var seen = {}, dislikeItems = badKeys.filter(function (k) { var l = featLabel(k); if (seen[l]) return false; seen[l] = 1; return true; }).slice(0, 5).map(function (k) { return { key: k, label: featLabel(k) }; });
+    return { likes: uniq(likes).slice(0, 7), dislikes: dislikeItems.map(function (x) { return x.label; }), dislikeItems: dislikeItems, rated: t.rated };
   }
 
   // ---------- the "dealing" animation ----------
