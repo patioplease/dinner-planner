@@ -338,8 +338,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=39"></script>
-<script src="shim.js?v=39"></script>
+<script src="config.js?v=40"></script>
+<script src="shim.js?v=40"></script>
 <script>
 (function () {
   'use strict';
@@ -1133,7 +1133,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v39 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v40 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -2115,6 +2115,14 @@
     else if (next.rating === 'like' && prev.rating !== 'like') ev = { action: 'loved' };
     else if (next.rating === 'dislike' && prev.rating !== 'dislike') ev = { action: 'not again' };
     if (!ev) return;
+    // Share each thing once per dish per day, so tapping Cooked (or a rating) again doesn't flood your friends' feed.
+    var sent = {}; try { sent = JSON.parse(lsGet('dinner-feed-sent') || '{}'); } catch (e) { sent = {}; }
+    var once = today() + '|' + slugKey + '|' + ev.action + (ev.action === 'rated' ? '|' + ev.stars : '');
+    if (sent[once]) return;
+    if (ev.action === 'rated' && sent[today() + '|' + slugKey + '|rated-any'] && Date.now() - sent[today() + '|' + slugKey + '|rated-any'] < 120000) return;
+    sent[once] = Date.now(); if (ev.action === 'rated') sent[today() + '|' + slugKey + '|rated-any'] = Date.now();
+    Object.keys(sent).forEach(function (k) { if (k.slice(0, 10) < dayKey(-3)) delete sent[k]; });
+    lsSet('dinner-feed-sent', JSON.stringify(sent));
     var row = { family: me.code, person: me.name, slug: slugKey, dish: next.name || prev.name || slugKey, action: ev.action, stars: ev.stars || next.stars || null };
     fetch(c.supabaseUrl.replace(/\/$/, '') + '/rest/v1/activity', { method: 'POST', headers: Object.assign(famHeaders(c), { Prefer: 'return=minimal' }), body: JSON.stringify(row) })
       .then(function (r) { if (!r.ok) throw new Error(r.status); state.feed = null; })
