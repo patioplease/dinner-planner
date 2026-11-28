@@ -147,6 +147,8 @@
   /* rows */
   .rows { display: grid; }
   .tools { display: flex; gap: 10px; flex-wrap: wrap; }
+  html, body { overflow-x: hidden; max-width: 100%; }
+  .aisle label > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
   .pantry { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 16px; }
   .pantry h3 { margin: 0; } .pantry p { margin: 0 0 4px; }
   .pantry-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -325,8 +327,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=34"></script>
-<script src="shim.js?v=34"></script>
+<script src="config.js?v=35"></script>
+<script src="shim.js?v=35"></script>
 <script>
 (function () {
   'use strict';
@@ -962,7 +964,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v34 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v35 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1373,8 +1375,8 @@
     [/\begg/, 0.25, 0, 0], [/milk/, 0, 1000, 1.15, 'ml'], [/double cream|single cream|\bcream\b/, 0, 300, 1.15, 'ml'], [/crème fraîche|creme fraiche|soured cream/, 0, 300, 1.0, 'ml'],
     [/yogurt|yoghurt/, 0, 500, 0.95, 'g'], [/butter(?!nut| bean)/, 0, 250, 2.1, 'g'], [/parmesan|pecorino|grana/, 0, 100, 2.0, 'g'], [/mozzarella/, 0.65, 125, 0.65, 'g'],
     [/feta/, 0, 200, 1.25, 'g'], [/halloumi/, 0, 225, 2.2, 'g'], [/paneer/, 0, 225, 2.5, 'g'], [/cheddar|cheese/, 0, 400, 3.1, 'g'], [/tofu|tempeh|seitan/, 0, 280, 1.8, 'g'],
-    [/sweet potato/, 0.45, 1000, 1.1, 'g'], [/potato/, 0.15, 2000, 1.5, 'g'], [/red onion/, 0.16, 0, 0], [/shallot/, 0.12, 0, 0], [/spring onion/, 0.06, 0, 0], [/onion/, 0.13, 0, 0],
-    [/garlic/, 0.06, 0, 0], [/ginger/, 0.3, 0, 0], [/carrot/, 0.08, 1000, 0.55, 'g'], [/pepper(?!corn)/, 0.5, 0, 0], [/courgette/, 0.45, 0, 0], [/aubergine/, 0.65, 0, 0],
+    [/sweet potato/, 0.45, 1000, 1.1, 'g'], [/potato/, 0.15, 1000, 0.85, 'g'], [/red onion/, 0.16, 0, 0], [/shallot/, 0.12, 0, 0], [/spring onion/, 0.06, 0, 0], [/onion/, 0.13, 0, 0],
+    [/garlic bulb|bulb of garlic|garlic \(bulb/, 0.3, 0, 0], [/garlic/, 0.06, 0, 0], [/ginger/, 0.3, 0, 0], [/carrot/, 0.08, 1000, 0.55, 'g'], [/pepper(?!corn)/, 0.5, 0, 0], [/courgette/, 0.45, 0, 0], [/aubergine/, 0.65, 0, 0],
     [/leek/, 0.45, 0, 0], [/celery/, 0.08, 0, 0], [/lemon/, 0.3, 0, 0], [/lime/, 0.25, 0, 0], [/chilli/, 0.1, 0, 0], [/avocado/, 0.7, 0, 0], [/cucumber/, 0.55, 0, 0],
     [/cherry tomato/, 0, 250, 0.9, 'g'], [/tomato(?!.*(?:tin|can|purée|puree|paste))/, 0.15, 0, 0], [/mushroom/, 0, 250, 0.95, 'g'], [/tenderstem|long-stem/, 0, 200, 1.25, 'g'],
     [/broccoli/, 0.65, 0, 0], [/cauliflower/, 0.9, 0, 0], [/butternut|squash|pumpkin/, 1.0, 0, 0], [/cabbage/, 0.65, 0, 0], [/spinach/, 0, 240, 1.15, 'g'], [/kale/, 0, 200, 0.95, 'g'],
@@ -1385,7 +1387,7 @@
     [/basmati|rice(?! noodle)/, 0, 1000, 1.1, 'g'], [/risotto|arborio|orzo|pearl barley|spelt/, 0, 500, 1.2, 'g'], [/noodle/, 0, 300, 0.95, 'g'],
     [/couscous|bulgur|quinoa/, 0, 500, 1.0, 'g'], [/gnocchi/, 0, 500, 1.0, 'g'], [/spaghetti|pasta|penne|fusilli|linguine|tagliatelle|rigatoni|farfalle|macaroni|lasagne|conchiglie/, 0, 500, 0.55, 'g'],
     [/tortilla|wrap/, 0.12, 0, 0], [/pitta/, 0.1, 0, 0], [/naan/, 0.4, 0, 0], [/\broll|bun|baguette|ciabatta|bread|sourdough/, 0.3, 0, 0], [/pastry|filo/, 0, 270, 1.3, 'g'],
-    [/breadcrumb|panko/, 0, 200, 0.9, 'g'], [/wine/, 0, 750, 4.0, 'ml'], [/stock/, 0.08, 0, 0], [/pesto|curry paste|harissa|gochujang|miso/, 1.2, 0, 0],
+    [/breadcrumb|panko/, 0, 200, 0.9, 'g'], [/wine/, 0, 250, 1.9, 'ml'], [/stock/, 0.08, 0, 0], [/pesto|curry paste|harissa|gochujang|miso/, 1.2, 0, 0],
     [/olive|caper|sun-?dried|jalapeño|gherkin|kimchi/, 1.1, 0, 0], [/nut|seed/, 0, 200, 1.5, 'g']
   ];
   var SHOP_FACTOR = { 'Aldi': 1, 'Lidl': 1, 'Farmfoods': 1, 'Home Bargains': 1, 'B&M': 1, 'Iceland': 1.05, 'Costco': 0.95, 'Asda': 1.1, 'Tesco': 1.12, "Sainsbury's": 1.16,
@@ -1395,6 +1397,13 @@
     for (var i = 0; i < PRICES.length && !row; i++) if (PRICES[i][0].test(t)) row = PRICES[i];
     var packs = t.match(/^(\d+(?:\.\d+)?)\s*x\s/), wt = t.match(/^(\d+(?:\.\d+)?)\s*(kg|g|ml|l|litres?)\b/), cnt = t.match(/^(\d+(?:\.\d+)?)\s+(?!x\s)/);
     if (!row) return packs ? +packs[1] * 0.8 : 0.9;
+    // "1 bag baby potatoes (500g)" / "2 tins chickpeas": priced by the pack, using the weight in brackets when there is one.
+    var pk = t.match(/^(\d+(?:\.\d+)?)\s+(?:small |large |big |medium )?(?:bags?|packs?|packets?|tubs?|jars?|bottles?|box(?:es)?|cartons?|tins?|cans?|pots?|blocks?|nets?|punnets?|bunch(?:es)?|heads?|bulbs?|loaf|loaves|tray)\b/);
+    if (pk) {
+      var pw = t.match(/\((\d+(?:\.\d+)?)\s*(kg|g|ml|l|litres?)\)/);
+      if (pw && row[2]) { var pq = +pk[1] * +pw[1] * (/^(kg|l)/.test(pw[2]) ? 1000 : 1); return Math.max(1, Math.ceil(pq / row[2] - 0.1)) * row[3]; }
+      return Math.max(1, Math.ceil(+pk[1] - 0.01)) * (row[3] || row[1] || 0.9);
+    }
     if (/^[\d½¼¾.\s]+(?:tbsp|tsp)\b/.test(t)) return row[1] || row[3] || 0.9;
     if (packs) return Math.max(1, Math.ceil(+packs[1] - 0.01)) * (row[1] || row[3] || 0.8);
     if (wt) {
