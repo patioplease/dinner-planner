@@ -273,8 +273,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=22"></script>
-<script src="shim.js?v=22"></script>
+<script src="config.js?v=23"></script>
+<script src="shim.js?v=23"></script>
 <script>
 (function () {
   'use strict';
@@ -574,7 +574,7 @@
     var inventBtn = h('button', { type: 'button', class: 'ghost', onclick: generate }, icon('spark'), h('span', null, h('b', { text: 'Invent brand-new dishes' }), h('small', { text: 'Slower · Claude writes new recipes based on your likes and dislikes' })));
     inventBtn.disabled = state.busy || !sample;
     goBtn.disabled = state.busy || !sample;
-    var stop = h('button', { type: 'button', class: 'link', onclick: function () { if (ctl) ctl.abort(); } }, 'Stop');
+    var stop = h('button', { type: 'button', class: 'link', onclick: function () { if (ctl) ctl.abort(); else if (jobGet()) cancelJob(); } }, 'Stop');
     stop.hidden = !state.busy;
     var status = h('p', { class: 'status' + (state.statusErr ? ' err' : ''), id: 'status', 'aria-live': 'polite' }, state.status);
 
@@ -732,7 +732,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v22 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v23 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1387,8 +1387,32 @@
     }
   }
 
+  // ---------- inventing: on the server when it's set up, so the app can be closed ----------
+  var JOB_KEY = 'dinner-job';
+  function jobGet() { try { return JSON.parse(lsGet(JOB_KEY) || 'null'); } catch (e) { return null; } }
+  function jobSet(j) { if (j) lsSet(JOB_KEY, JSON.stringify(j)); else { try { localStorage.removeItem(JOB_KEY); } catch (e) { /* ignore */ } } }
+  function serverReady() { return !!(window.dinner && window.dinner.server && window.dinner.server.ready()); }
+  function b64ToBytes(b) { b = (b + '===='.slice(b.length % 4)).replace(/-/g, '+').replace(/_/g, '/'); var raw = atob(b), out = new Uint8Array(raw.length); for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i); return out; }
+  async function pushSubscribe() {
+    try {
+      var k = (window.DINNER_CONFIG || {}).pushKey;
+      if (!k || !('Notification' in window) || !('PushManager' in window) || !navigator.serviceWorker) return null;
+      var perm = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+      if (perm !== 'granted') return null;
+      var reg = await navigator.serviceWorker.ready;
+      var sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(k) }));
+      return sub ? sub.toJSON() : null;
+    } catch (e) { return null; }
+  }
+
   async function generate() {
     if (!sample || state.busy) return;
+    if (serverReady()) {
+      var subP = pushSubscribe(); // asks for notification permission straight from the tap
+      state.status = 'Sending to Claude...'; state.statusErr = false; setBusy(true);
+      try { await startJob(0, await subP); return; }
+      catch (e) { setBusy(false); /* server not reachable: invent on the phone instead */ }
+    }
     askToNotify();
     ctl = new AbortController();
     state.status = 'Inventing your dinners... you can keep using the app.'; state.statusErr = false; setBusy(true);
@@ -1408,37 +1432,8 @@
           throw e1;
         }
       }
-      plan = Object.assign({ createdAt: new Date().toISOString(), shop: state.shop, portions: state.portions }, clean);
-      state.favs.clear();
-      var snapshot = plan;
-      snapshot.meals.forEach(function (m) {
-        var prev = meals.get(m.slug) || {};
-        var doc = Object.assign({}, prev, {
-          name: prev.name || m.name, rating: prev.rating || null, stars: prev.stars || null, cooked: prev.cooked || [],
-          timesPlanned: (prev.timesPlanned || 0) + 1, lastPlanned: snapshot.createdAt,
-          blurb: m.blurb, tags: m.tags, time: m.time, serves: snapshot.portions + (snapshot.portions === 1 ? ' portion' : ' portions'),
-          ingredients: m.ingredients, steps: m.steps
-        });
-        if (!doc.photo) { var sp = similarPhoto(doc); if (sp) { doc.photo = sp; doc.photoBorrowed = true; } }
-        meals.set(m.slug, doc);
-        if (refs) queue(function () { return refs.meals.doc(m.slug).set(doc); });
-      });
-      // Recipes are already written for this many portions, so the list is built without rescaling.
-      var quick = localList(snapshot.meals.map(function (m) { return m.slug; }), 2);
-      snapshot.shopping = quick.shopping; snapshot.pantryCheck = quick.pantryCheck;
-      if (refs) queue(function () { return refs.plan.set(snapshot); });
-      if (window.dinner && window.dinner.settings.getAutoPhotos()) setTimeout(function () { fillPhotos(false); }, 300);
-      state.status = 'Done. ' + plan.meals.length + ' new dinners for ' + plan.shop + '. Your shopping list is ready.'; state.statusErr = false;
-      setBusy(false);
-      var slugs = snapshot.meals.map(function (m) { return m.slug; });
-      if (document.hidden) { pendingDeal = slugs; notifyReady(slugs.length, plan.shop); }
-      else {
-        if (state.view !== 'week' || state.detail) notifyReady(slugs.length, plan.shop);
-        state.detail = null;
-        await dealCards(slugs);
-        state.enterList = true;
-        go('shop');
-      }
+      ctl = null;
+      await applyPlan(clean, { shop: state.shop, portions: state.portions }, false);
     } catch (e) {
       var code = e && e.code;
       state.status = ERR[code] || 'Something went wrong planning the week. Tap the button to try again.'; state.statusErr = code !== 'cancelled';
@@ -1446,6 +1441,88 @@
       ctl = null; setBusy(false);
     }
   }
+
+  async function startJob(attempt, sub) {
+    var ctx = { shop: state.shop, portions: state.portions, dinners: state.dinners };
+    var n = ctx.dinners;
+    var res = await window.dinner.server.start(buildPrompt(), sub, {
+      ok: { title: 'Your dinners are ready', body: n + ' new dinners for ' + ctx.shop + '. Tap to see your shopping list.', url: './#shop' },
+      fail: { title: "Dinnerboxd couldn't invent dinners", body: 'Open the app to try again.', url: './#week' }
+    });
+    jobSet({ id: res.id, ctx: ctx, attempt: attempt, sub: sub, started: Date.now() });
+    state.status = sub ? "Claude is inventing your dinners. You can close the app, you'll get a notification."
+                       : 'Claude is inventing your dinners. You can close the app and come back.';
+    state.statusErr = false; state.busy = true; render();
+    pollJob();
+  }
+
+  var polling = false;
+  async function pollJob() {
+    if (polling) return; polling = true;
+    try {
+      while (true) {
+        var job = jobGet();
+        if (!job) { if (state.busy) setBusy(false); return; }
+        if (document.hidden) return; // picked up again when the app is opened
+        if (Date.now() - job.started > 15 * 60 * 1000) { jobSet(null); state.status = 'That took too long. Tap Invent to try again.'; state.statusErr = true; setBusy(false); return; }
+        if (!state.busy) { state.busy = true; render(); }
+        var r = null;
+        try { r = await window.dinner.server.check(job.id); } catch (e) { r = null; }
+        if (r && r.status === 'done') {
+          var clean = null, bad = r.stop === 'max_tokens';
+          if (!bad) { try { clean = normalise(window.dinner.parseJson(r.text || '')); } catch (e2) { bad = true; } }
+          if (bad && !job.attempt) { jobSet(null); state.status = 'Trying again...'; render(); await startJob(1, job.sub); continue; }
+          jobSet(null);
+          if (bad) { state.status = ERR.invalid_json || 'The plan came back garbled. Tap the button to try again.'; state.statusErr = true; setBusy(false); return; }
+          await applyPlan(clean, job.ctx, true);
+          setBusy(false);
+          return;
+        }
+        if (r && r.status === 'error') {
+          jobSet(null);
+          state.status = ERR[r.error] || 'Something went wrong planning the week. Tap the button to try again.'; state.statusErr = true; setBusy(false); return;
+        }
+        await new Promise(function (res) { setTimeout(res, 2500); });
+      }
+    } finally { polling = false; }
+  }
+  function cancelJob() { jobSet(null); state.status = 'Stopped.'; state.statusErr = false; setBusy(false); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && jobGet()) pollJob(); });
+
+  async function applyPlan(clean, ctx, fromServer) {
+    plan = Object.assign({ createdAt: new Date().toISOString(), shop: ctx.shop, portions: ctx.portions }, clean);
+    state.favs.clear();
+    var snapshot = plan;
+    snapshot.meals.forEach(function (m) {
+      var prev = meals.get(m.slug) || {};
+      var doc = Object.assign({}, prev, {
+        name: prev.name || m.name, rating: prev.rating || null, stars: prev.stars || null, cooked: prev.cooked || [],
+        timesPlanned: (prev.timesPlanned || 0) + 1, lastPlanned: snapshot.createdAt,
+        blurb: m.blurb, tags: m.tags, time: m.time, serves: snapshot.portions + (snapshot.portions === 1 ? ' portion' : ' portions'),
+        ingredients: m.ingredients, steps: m.steps
+      });
+      if (!doc.photo) { var sp = similarPhoto(doc); if (sp) { doc.photo = sp; doc.photoBorrowed = true; } }
+      meals.set(m.slug, doc);
+      if (refs) queue(function () { return refs.meals.doc(m.slug).set(doc); });
+    });
+    // Recipes are already written for this many portions, so the list is built without rescaling.
+    var quick = localList(snapshot.meals.map(function (m) { return m.slug; }), 2);
+    snapshot.shopping = quick.shopping; snapshot.pantryCheck = quick.pantryCheck;
+    if (refs) queue(function () { return refs.plan.set(snapshot); });
+    if (window.dinner && window.dinner.settings.getAutoPhotos()) setTimeout(function () { fillPhotos(false); }, 300);
+    state.status = 'Done. ' + plan.meals.length + ' new dinners for ' + plan.shop + '. Your shopping list is ready.'; state.statusErr = false;
+    setBusy(false);
+    var slugs = snapshot.meals.map(function (m) { return m.slug; });
+    if (document.hidden) { pendingDeal = slugs; if (!fromServer) notifyReady(slugs.length, plan.shop); }
+    else {
+      if (!fromServer && (state.view !== 'week' || state.detail)) notifyReady(slugs.length, plan.shop);
+      state.detail = null;
+      await dealCards(slugs);
+      state.enterList = true;
+      go('shop');
+    }
+  }
+
 
   // ---------- family feed ----------
   function famCfg() { var c = window.DINNER_CONFIG || {}; return c.supabaseUrl && c.supabaseKey ? c : null; }
@@ -1639,6 +1716,7 @@
       state.sync = "Saving is off in this view, so ratings and tastes won't be remembered.";
     }
     render();
+    if (jobGet()) setTimeout(pollJob, 1200); // an invent that finished while the app was closed
   }
   init();
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {

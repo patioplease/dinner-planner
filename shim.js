@@ -236,6 +236,27 @@
     }
   };
 
+  // ---------- inventing on the Supabase server (keeps going when the app is closed) ----------
+  var server = {
+    cfg: function () { var c = window.DINNER_CONFIG || {}; return c.inventServer && c.supabaseUrl && c.supabaseKey ? c : null; },
+    ready: function () { return !!(server.cfg() && settings.getKey()); },
+    headers: function (c) { return { apikey: c.supabaseKey, Authorization: 'Bearer ' + c.supabaseKey, 'content-type': 'application/json' }; },
+    start: async function (prompt, subscription, notify) {
+      var c = server.cfg(); if (!c) throw { code: 'no_server' };
+      var r = await fetch(c.supabaseUrl.replace(/\/$/, '') + '/functions/v1/invent', { method: 'POST', headers: server.headers(c),
+        body: JSON.stringify({ key: settings.getKey(), model: settings.getModel(), prompt: prompt, subscription: subscription || null, notify: notify }) });
+      if (!r.ok) throw { code: 'no_server', status: r.status };
+      var j = await r.json(); if (!j || !j.id) throw { code: 'no_server' };
+      return j;
+    },
+    check: async function (id) {
+      var c = server.cfg(); if (!c) throw { code: 'no_server' };
+      var r = await fetch(c.supabaseUrl.replace(/\/$/, '') + '/rest/v1/jobs?select=status,text,error,stop&id=eq.' + encodeURIComponent(id), { headers: server.headers(c), cache: 'no-store' });
+      if (!r.ok) throw { code: 'no_server' };
+      var rows = await r.json(); return rows && rows[0] ? rows[0] : null;
+    }
+  };
+
   // ---------- finding a photo for a dish ----------
   function toJpeg(blob, max, q) {
     return new Promise(function (resolve, reject) {
@@ -317,7 +338,7 @@
     return null;
   }
 
-  window.dinner = { settings: settings, findPhoto: findPhoto, standalone: true, libVersion: function () { return lsGet('libv'); } };
+  window.dinner = { settings: settings, findPhoto: findPhoto, server: server, parseJson: parseJson, standalone: true, libVersion: function () { return lsGet('libv'); } };
 
   var table = { sample: sample, db: db, tts: tts, assets: assets, user: { id: async function () { return 'local'; } } };
   window.claude = {

@@ -34,3 +34,11 @@ create policy "add" on activity for insert with check (true);
 ```
 
 Then put the Project URL and anon public key into `config.js`.
+
+## Background inventing (app can be closed)
+
+1. Run `supabase/jobs.sql` in Supabase → SQL Editor.
+2. Create an Edge Function called `invent` with the code in `supabase/functions/invent/index.ts`.
+3. Add a secret `VAPID_PRIVATE` (the private half of the push key whose public half is `pushKey` in `config.js`).
+
+Until the function exists, the app invents on the phone as before.
