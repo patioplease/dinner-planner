@@ -159,7 +159,7 @@
   .hot { display: grid; gap: 6px; justify-items: start; }
   .cookthis { margin-top: 6px; }
   .feed li { display: grid; gap: 4px; }
-  .cook { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; grid-template-rows: auto auto 1fr auto auto; padding: calc(env(safe-area-inset-top, 0px) + 12px) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(16px, env(safe-area-inset-left, 0px)); gap: 12px; }
+  .cookmode { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; grid-template-rows: auto auto 1fr auto auto; padding: calc(env(safe-area-inset-top, 0px) + 12px) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(16px, env(safe-area-inset-left, 0px)); gap: 12px; }
   .cook-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .cook-title { font-family: var(--serif); font-weight: 700; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cook-bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; } .cook-bar i { display: block; height: 100%; background: var(--green); }
@@ -171,6 +171,14 @@
   .ctimer { display: flex; justify-content: space-between; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: 20px; font-variant-numeric: tabular-nums; }
   .ctimer.done { border-color: var(--green); color: var(--green); }
   .cook-nav { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+  .tbtn { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; width: 30px; height: 30px; margin: -4px 2px 0 6px; border-radius: 50%; border: 1px solid var(--green); background: transparent; color: var(--green); cursor: pointer; padding: 0; }
+  .tbtn .ico svg { width: 17px; height: 17px; }
+  .cook-step .tbtn { width: 38px; height: 38px; } .cook-step .tbtn .ico svg { width: 22px; height: 22px; }
+  .timer-dock { position: fixed; left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 40; display: grid; gap: 6px; }
+  .timer-dock .ctimer { box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+  .ctimer .link { margin-left: 14px; }
+  .ctimer .tname { flex: 1; min-width: 0; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 10px; }
+  .ctimer.done .tname { color: var(--green); }
 
   .budget { display: grid; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
   .budget .big { font-family: var(--display, Georgia, serif); font-size: 28px; font-weight: 700; }
@@ -306,8 +314,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=30"></script>
-<script src="shim.js?v=30"></script>
+<script src="config.js?v=31"></script>
+<script src="shim.js?v=31"></script>
 <script>
 (function () {
   'use strict';
@@ -544,10 +552,16 @@
     paintTimers();
   }
   function paintTimers() {
-    var box = document.getElementById('cook-timers'); if (!box) return;
+    var box = document.getElementById('cook-timers');
+    var dock = document.getElementById('timer-dock');
+    if (!box) {
+      if (!dock && timers.length) { dock = h('div', { id: 'timer-dock', class: 'timer-dock', 'aria-live': 'polite' }); document.body.append(dock); }
+      if (dock && !timers.length) { dock.remove(); return; }
+      box = dock; if (!box) return;
+    } else if (dock) dock.remove();
     box.replaceChildren();
     timers.forEach(function (t) {
-      box.append(h('div', { class: 'ctimer' + (t.done ? ' done' : '') }, h('span', { text: t.done ? 'Done: ' + t.label : fmtClock((t.end - Date.now()) / 1000) }),
+      box.append(h('div', { class: 'ctimer' + (t.done ? ' done' : '') }, h('span', { class: 'tname', text: t.name }), h('span', { text: t.done ? 'Done: ' + t.label : fmtClock((t.end - Date.now()) / 1000) }),
         h('button', { type: 'button', class: 'link', 'aria-label': 'Clear timer', text: t.done ? 'OK' : 'Cancel', onclick: function () { timers = timers.filter(function (x) { return x !== t; }); if (!timers.length) { clearInterval(timerTick); timerTick = null; } paintTimers(); } })));
     });
   }
@@ -559,11 +573,26 @@
     } catch (e) { /* not supported */ }
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && cook) holdScreen(true); });
+  // Method text with a timer button right after every cooking time ("simmer for 20 mins [⏱]").
+  function richWithTimers(el, text, name) {
+    var re = /(\d+(?:\.\d+)?(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?\s*(?:hrs?|hours?|mins?|minutes?)\b)/gi, last = 0, m;
+    var plain = String(text);
+    while ((m = re.exec(plain))) {
+      var tm = timersIn(m[0])[0];
+      var inBold = (plain.slice(0, m.index).split('**').length - 1) % 2 === 1;
+      if (!tm || inBold) continue;
+      rich(el, plain.slice(last, m.index + m[0].length));
+      el.append(h('button', { type: 'button', class: 'tbtn', 'aria-label': 'Start a ' + tm.label + ' timer', onclick: (function (t) { return function (ev) { ev.stopPropagation(); startTimer(name, t); }; })(tm) }, icon('clock')));
+      last = m.index + m[0].length;
+    }
+    rich(el, plain.slice(last));
+    return el;
+  }
   function openCook(r, factor) { cook = { r: r, factor: factor || 1, i: 0 }; holdScreen(true); paintCook(); }
   function closeCook() { cook = null; holdScreen(false); var el = document.getElementById('cook'); if (el) el.remove(); }
   function paintCook() {
     var el = document.getElementById('cook');
-    if (!el) { el = h('div', { id: 'cook', class: 'cook', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Cook mode' }); document.body.append(el); }
+    if (!el) { el = h('div', { id: 'cook', class: 'cookmode', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Cook mode' }); document.body.append(el); }
     var r = cook.r, steps = r.steps || [], i = cook.i, last = i >= steps.length;
     el.replaceChildren();
     var body = h('div', { class: 'cook-body' });
@@ -882,7 +911,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v30 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v31 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -978,7 +1007,7 @@
       }
       wrap.append(toolsRow);
       var ing = h('ul'); (r.ingredients || []).forEach(function (i) { ing.append(h('li', { text: scaleLead(i, factor) })); });
-      var steps = h('ol'); r.steps.forEach(function (s) { steps.append(rich(h('li'), scaleStep(s, factor))); });
+      var steps = h('ol'); r.steps.forEach(function (s) { steps.append(richWithTimers(h('li'), scaleStep(s, factor), r.name)); });
       var pstep = h('div', { class: 'stepper' },
         h('button', { type: 'button', class: 'step', 'aria-label': 'Fewer portions', onclick: function () { state.viewPortions[key] = Math.max(1, viewN - 1); render(); } }, '−'),
         h('output', { class: 'val' }, String(viewN)),
