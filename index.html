@@ -341,8 +341,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=45"></script>
-<script src="shim.js?v=45"></script>
+<script src="config.js?v=46"></script>
+<script src="shim.js?v=46"></script>
 <script>
 (function () {
   'use strict';
@@ -468,6 +468,7 @@
   var state = { undo: null, viewPortions: {}, editPeople: false, feed: null, feedErr: '', feedBusy: false, view: 'week', detail: null, shop: 'M&S', dinners: 5, portions: 2, favs: new Set(), filter: 'all',
     busy: false, photoBusy: null, photoMsg: '', photoSlug: null, loadedProfile: false, status: '', statusErr: false, sync: '', navigated: false };
   var profile = { notes: [] };
+  var DEFAULT_NOTES = ['Wants variety and a healthy balance: different vegetables, fish, beans and wholegrains.', 'UK household: metric amounts (g, ml), UK pack sizes and oven temperatures in °C.'];
   var meals = new Map();
   var plan = null;
   var sample = null, db = null, tts = null, assets = null, refs = null, uid = null;
@@ -504,13 +505,76 @@
     if (refs) queue(function () { return refs.meals.doc(slugKey).set(next); });
   }
 
+  // ---------- UK metric clean-up ----------
+  // Recipes from the web (and the odd invented one) can carry cups, ounces, °F and US words.
+  // Everyone sees UK metric: grams, ml, °C, and UK names.
+  var CUP_G = [[/panko|breadcrumb/, 50], [/flour/, 125], [/sugar/, 200], [/rice|quinoa|couscous|lentil/, 185], [/oats/, 90],
+    [/mozzarella|cheddar|gruy|cheese|parmesan/, 100], [/broccoli|cauliflower|spinach|kale/, 90], [/shallot|onion|pepper|carrot|celery/, 150],
+    [/mint|coriander|basil|parsley|herb|leaves/, 20], [/peas|sweetcorn|beans?\b|chickpea/, 160], [/nuts|almond|cashew|peanut/, 140]];
+  var CUP_LIQUID = /water|milk|stock|broth|cream|yog|juice|wine|oil|passata|coconut milk|sauce|vinegar/;
+  function fracNum(s) {
+    s = String(s).trim().replace(/½/g, ' 1/2').replace(/¼/g, ' 1/4').replace(/¾/g, ' 3/4').replace(/⅓/g, ' 1/3').replace(/⅔/g, ' 2/3');
+    var t = 0; s.split(/\s+/).filter(Boolean).forEach(function (p) { var f = p.split('/'); t += f.length === 2 ? (+f[0] / +f[1]) : +p; });
+    return t;
+  }
+  function round5(n, step) { return Math.max(step, Math.round(n / step) * step); }
+  function ukText(s) {
+    if (typeof s !== 'string') return s;
+    s = s.replace(/(tbsp|tsp)\s+\1\b/gi, '$1');
+    s = s.replace(/(\d\s*g\b)\s*\/\s*\d+\s*tbsp\b/gi, '$1');
+    var Q = '[\\d½¼¾⅓⅔][\\d.,/½¼¾⅓⅔]*(?:\\s*[-–]\\s*[\\d.]+)?(?:\\s+[\\d½¼¾]+(?:/\\d+)?)?';
+    // "400g/14oz", "250g / 1 lb", "330ml/1 ¾ pints", "250ml/ 18 fl oz", "1 x 400g (2 x 14oz)"
+    s = s.replace(new RegExp('(\\d\\s*(?:g|kg|ml|l|litres?)\\b)\\s*(?:/|\\()\\s*(?:\\d+\\s*x\\s*)?' + Q + '\\s*(?:fl\\.?\\s*oz|oz|ounces?|lbs?|pounds?|pints?|cups?)\\b(?:\\s*[\\d.½¼¾]+\\s*oz\\b)?\\s*\\)?', 'gi'), '$1 ');
+    // "0.5cm / 0.2\"" and "6 cm / 2.25\" wide"
+    s = s.replace(/(\d\s*cm)\s*\/\s*[\d./]+\s*(?:"|”|inch(?:es)?\b|in\b)/gi, '$1');
+    // Temperatures: drop the °F twin, convert a lone °F.
+    s = s.replace(/(\d+\s*°?\s*C\b)\s*\/\s*\d+\s*°?\s*F\b/gi, '$1');
+    s = s.replace(/\b(\d{3})\s*°\s*F\b|\b(\d{3})F\b/g, function (m, a, b) { var c = Math.round(((+(a || b)) - 32) * 5 / 9 / 10) * 10; return c + '°C'; });
+    // Cups: liquids to ml, solids to grams by what's in them.
+    s = s.replace(new RegExp('(' + Q + ')\\s*(?:packed\\s+|heaped\\s+|level\\s+)?cups?\\b(\\s*\\([^)]*\\))?(\\s*of\\s+)?\\s*([^,(*]*)', 'gi'), function (m, q, paren, of, rest) {
+      var n = fracNum(q); if (!n) return m;
+      var what = (rest || '').toLowerCase(), amt;
+      if (CUP_LIQUID.test(what)) amt = round5(n * 240, 10) + 'ml';
+      else { var g = 0; CUP_G.some(function (r) { if (r[0].test(what)) { g = r[1]; return true; } return false; }); amt = g ? round5(n * g, 5) + 'g' : round5(n * 240, 10) + 'ml'; }
+      return amt + (of ? ' of ' : (rest ? ' ' : '')) + rest;
+    });
+    s = s.replace(/\s*\([^()]*\bcups\b[^()]*\)/gi, '');
+    s = s.replace(/\b(?:a|one) cup of\b/gi, 'a mugful of').replace(/\bin a cup\b/gi, 'in a small cup');
+    // Lone imperial weights with no metric twin.
+    s = s.replace(new RegExp('(^|[^\\w/])(' + Q + ')\\s*(oz|lbs?)\\b', 'gi'), function (m, pre, q, u) {
+      var n = fracNum(q); if (!n) return m; var g = /lb/i.test(u) ? n * 454 : n * 28; return pre + round5(g, g > 100 ? 25 : 5) + 'g';
+    });
+    // US words and doubled units.
+    s = s.replace(/\s*\((?:ground|minced) (?:beef|pork|turkey|chicken|lamb)\)/gi, '')
+      .replace(/\bground (beef|pork|turkey|chicken|lamb)\b/gi, '$1 mince')
+      .replace(/cilantro\s*\/\s*coriander|coriander\s*\/\s*cilantro/gi, 'coriander').replace(/\/\s*cilantro\b/gi, '').replace(/\bcilantro\b/gi, 'coriander')
+      .replace(/\s*\/\s*kosher salt\b/gi, '').replace(/\bkosher salt\b/gi, 'sea salt')
+      .replace(/\s*\/\s*all-purpose flour\b/gi, '').replace(/\ball-purpose flour\b/gi, 'plain flour')
+      .replace(/\bzucchinis?\b/gi, function (w) { return /s$/i.test(w) ? 'courgettes' : 'courgette'; })
+      .replace(/\beggplants?\b/gi, function (w) { return /s$/i.test(w) ? 'aubergines' : 'aubergine'; })
+      .replace(/\bscallions?\b/gi, 'spring onions').replace(/\bred capsicum\b/gi, 'red pepper').replace(/\bcapsicums?\b/gi, 'pepper')
+      .replace(/\bheavy cream\b/gi, 'double cream').replace(/\bstick blender\b/gi, 'hand blender')
+      .replace(/\b(?:frying pan|pan) or (?:deep )?skillet\b/gi, 'frying pan').replace(/\bskillet\b/gi, 'frying pan')
+      .replace(/\bbroil(?:er)?\b/gi, 'grill')
+      .replace(/\bcans\b/gi, 'tins').replace(/\bcan(?= (?:of |chopped|plum|black|butter|kidney|cannellini|chickpea|coconut|tomato|sweetcorn|tuna))/gi, 'tin').replace(/\s{2,}/g, ' ').replace(/\b1 x (\d+g) tins\b/gi, '1 x $1 tin').replace(/\s+([,.)])/g, '$1').replace(/\s+\*\*(?=[\s,.)]|$)/g, '**').trim();
+    return s;
+  }
+  function ukRecipe(r) {
+    if (!r || r._uk) return r;
+    var o = Object.assign({}, r);
+    if (Array.isArray(o.ingredients)) o.ingredients = o.ingredients.map(ukText);
+    if (Array.isArray(o.steps)) o.steps = o.steps.map(ukText);
+    try { Object.defineProperty(o, '_uk', { value: true }); } catch (e) {}
+    return o;
+  }
+
   // ---------- data helpers ----------
   function recipeFor(key) {
     var m = meals.get(key), pm = plan && plan.meals.filter(function (x) { return x.slug === key; })[0];
     if (!m && !pm) return null;
     var r = Object.assign({ slug: key }, pm || {}, m || {});
     if (pm && !(m && m.steps && m.steps.length)) { r.steps = pm.steps; r.ingredients = pm.ingredients; }
-    return r;
+    return ukRecipe(r);
   }
   function baseFor(r) { return { name: r.name, rating: null, stars: null, timesPlanned: 0, lastPlanned: null }; }
   function hueFor(m) {
@@ -1147,7 +1211,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v45 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v46 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1951,11 +2015,24 @@
       return true;
     }
     function take(c) { c.styles.forEach(function (x) { styleCount[x] = (styleCount[x] || 0) + 1; }); picks.push(c.k); count[c.g] = (count[c.g] || 0) + 1; if (c.slow) slow++; if (c.liked) liked++; c.used = true; }
-    // Oily fish once, and something veggie, then the best of the rest.
-    function best(list) { var b = null, bs = -1e9; list.forEach(function (x) { var v = x.s + shareBonus(x.k, picks); if (v > bs) { bs = v; b = x; } }); return b; }
+    // Oily fish once, something veggie and a bean dish, then the best of the rest.
+    // Variety and balance: reward vegetables the week doesn't have yet, beans and wholegrains.
+    var VEG = /\b(spinach|kale|broccoli|cauliflower|carrot|courgette|aubergine|peppers?|tomato|mushroom|peas?|green beans|cabbage|leek|squash|sweet potato|beetroot|asparagus|celery|fennel|sweetcorn|pak choi|chard|parsnip|lettuce|rocket|cucumber|radish|okra|sprouts)\b/g;
+    var vegCache = {};
+    function vegOf(k) { if (vegCache[k]) return vegCache[k]; var t = ((meals.get(k) || {}).ingredients || []).join(' ').toLowerCase(), s = {}; (t.match(VEG) || []).forEach(function (v) { s[v.replace(/s$/, '')] = 1; }); return (vegCache[k] = Object.keys(s)); }
+    function pulse(k) { return /\b(beans?|lentils?|chickpeas?|split peas|edamame)\b/.test(((meals.get(k) || {}).ingredients || []).join(' ').toLowerCase().replace(/green beans|coffee beans|vanilla/g, '')); }
+    function wholegrain(k) { return /brown rice|wholewheat|whole wheat|wholemeal|quinoa|bulgur|pearl barley|freekeh|spelt|farro|oats|wild rice/i.test(((meals.get(k) || {}).ingredients || []).join(' ')); }
+    function balanceBonus(k) {
+      var have = {}; picks.forEach(function (p) { vegOf(p).forEach(function (v) { have[v] = 1; }); });
+      var fresh = vegOf(k).filter(function (v) { return !have[v]; }).length;
+      return Math.min(1.5, fresh * 0.4) + (wholegrain(k) ? 0.4 : 0) + (pulse(k) && !picks.some(pulse) ? 0.6 : 0);
+    }
+    function best(list) { var b = null, bs = -1e9; list.forEach(function (x) { var v = x.s + shareBonus(x.k, picks) + balanceBonus(x.k); if (v > bs) { bs = v; b = x; } }); return b; }
     ['oily fish', 'veggie'].forEach(function (g) {
       if (picks.length < N && !count[g]) { var c = best(scored.filter(function (x) { return !x.used && x.g === g && ok(x); })); if (c) take(c); }
     });
+    // At least one bean, lentil or chickpea dinner.
+    if (picks.length < N && !picks.some(pulse)) { var pc = best(scored.filter(function (x) { return !x.used && pulse(x.k) && ok(x); })); if (pc) take(pc); }
     // Then the best of the rest, nudged towards dinners that use up each other's leftovers.
     while (picks.length < N) { var nx = best(scored.filter(function (x) { return !x.used && ok(x); })); if (!nx) break; take(nx); }
     scored.forEach(function (c) { if (picks.length < N && !c.used) take(c); });
@@ -2350,6 +2427,11 @@
     function failed() { clearTimeout(timer); setSync('Saved data is unavailable right now.'); }
     refs.profile.onSnapshot(function (snap) {
       profile = Object.assign({ notes: [] }, snap.exists ? snap.data() : {});
+      if (!profile.defaultsV && !state.seeding) {
+        // Everyone starts with these household notes (they can delete them in Me).
+        var have = (profile.notes || []).join(' ').toLowerCase(), add = DEFAULT_NOTES.filter(function (n) { return have.indexOf(n.toLowerCase().slice(0, 24)) < 0; });
+        state.seeding = true; saveProfile({ notes: (profile.notes || []).concat(add), defaultsV: 1 }); state.seeding = false;
+      }
       if (!state.loadedProfile && snap.exists) {
         state.loadedProfile = true;
         if (profile.shop) state.shop = profile.shop;
@@ -2362,11 +2444,12 @@
     }, failed);
     refs.meals.onSnapshot(function (snap) {
       var m = new Map();
-      snap.docs.forEach(function (d) { m.set(d.id, d.data()); });
+      snap.docs.forEach(function (d) { m.set(d.id, ukRecipe(d.data())); });
       meals = m; tasteCache = null; borrowCache = {}; render();
     }, failed);
     refs.plan.onSnapshot(function (snap) {
       var next = snap.exists ? snap.data() : null;
+      if (next && Array.isArray(next.meals)) next = Object.assign({}, next, { meals: next.meals.map(ukRecipe) });
       if ((next && next.createdAt) !== (plan && plan.createdAt)) { plan = next; render(); }
     }, failed);
   }
