@@ -74,7 +74,28 @@ def parse(u, text):
                 "steps": flat_steps(r.get("recipeInstructions")), "image": img(r.get("image"))}
     return None
 
+def search_mode():
+    out = open("collect/search.jsonl", "w"); log = []
+    for line in open("collect/search.txt"):
+        if "|" not in line: continue
+        slug, q = line.strip().split("|", 1); hit = None
+        for su in ("https://www.bbcgoodfood.com/search?q=" + requests.utils.quote(q),
+                   "https://www.recipetineats.com/?s=" + requests.utils.quote(q)):
+            t = get(su)
+            if not t: continue
+            for u in links(su, t)[:3]:
+                pt = get(u); time.sleep(0.4)
+                r = parse(u, pt) if pt else None
+                if r and r["ingredients"] and r["steps"]:
+                    r["for_slug"] = slug; r["query"] = q; out.write(json.dumps(r, ensure_ascii=False) + "\n"); out.flush(); hit = hit or r["name"]
+            if hit: break
+        log.append(f"{slug} | {q} -> {hit}"); print(log[-1], flush=True)
+    open("collect/search-log.txt", "w").write("\n".join(log) + "\n")
+
 def main():
+    import os
+    if os.path.exists("collect/search.txt") and not os.path.exists("collect/search.jsonl"): return search_mode()
+    if os.path.exists("collect/candidates.jsonl"): return
     srcs = [l.strip() for l in open("collect/sources.txt") if l.strip() and not l.startswith("#")]
     seen, out, log = set(), open("collect/candidates.jsonl", "w"), []
     for s in srcs:

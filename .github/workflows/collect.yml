@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["collect/sources.txt", "collect/chosen.json", "collect/collect.py", "collect/photos.py"]
+    paths: ["collect/sources.txt", "collect/search.txt", "collect/chosen.json", "collect/collect.py", "collect/photos.py"]
 permissions:
   contents: write
 concurrency: { group: collect, cancel-in-progress: false }
@@ -17,7 +17,6 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install requests pillow
       - name: Recipes
-        if: hashFiles('collect/chosen.json') == ''
         run: python collect/collect.py 60
       - name: Photos
         if: hashFiles('collect/chosen.json') != ''
