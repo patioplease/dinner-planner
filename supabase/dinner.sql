@@ -28,3 +28,6 @@ select cron.schedule('dinner-timers', '5 seconds', $$
     body := '{"action":"tick"}'::jsonb
   );
 $$);
+
+-- Photos people add, backed up (paths start with the person's private backup code).
+insert into storage.buckets (id, name, public) values ('photos', 'photos', true) on conflict (id) do nothing;

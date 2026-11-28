@@ -152,6 +152,7 @@
   .backup { display: grid; gap: 10px; } .backup p { margin: 0; }
   .row-code { display: flex; gap: 8px; } .row-code input { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 14px; }
   .backup summary { cursor: pointer; color: var(--blue, #40BCF4); padding: 4px 0; }
+  .listbtns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .listbtns p { flex-basis: 100%; margin: 0; }
   .online { display: grid; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; min-width: 0; } .online p { margin: 0; } .online .sec { border: 0; padding: 0; }
   .itemrow { display: flex; align-items: center; gap: 8px; } .itemrow label { flex: 1; min-width: 0; }
   .findbtn { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; flex: none; border-radius: 50%; border: 1px solid var(--line); color: var(--blue, #40BCF4); }
@@ -334,8 +335,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=36"></script>
-<script src="shim.js?v=36"></script>
+<script src="config.js?v=37"></script>
+<script src="shim.js?v=37"></script>
 <script>
 (function () {
   'use strict';
@@ -559,12 +560,30 @@
     }
     return c;
   }
-  var PERSONAL = ['rating', 'stars', 'cooked', 'timesPlanned', 'lastPlanned', 'cookEarly'];
+  var PERSONAL = ['rating', 'stars', 'cooked', 'timesPlanned', 'lastPlanned', 'cookEarly', 'photo'];
+  function isBlobPhoto(id) { return typeof id === 'string' && !/\.jpg$/.test(id) && /^[A-Za-z0-9_-]{4,80}$/.test(id); }
+  function backedPhotos() { try { return JSON.parse(lsGet('dinner-photos-backed') || '{}'); } catch (e) { return {}; } }
+  function photoUrl(code, id) { var c = window.DINNER_CONFIG || {}; return c.supabaseUrl.replace(/\/$/, '') + '/storage/v1/object/public/photos/' + code + '/' + id + '.jpg'; }
+  // Photos you (or the photo finder) added live only on this phone; copy each one to the server once.
+  async function backupPhotos() {
+    var done = backedPhotos(), todo = [], code = backupCode();
+    meals.forEach(function (m) { if (m && isBlobPhoto(m.photo) && !done[m.photo]) todo.push(m.photo); });
+    for (var i = 0; i < Math.min(4, todo.length); i++) {
+      var id = todo[i], src = window.dinnerPhotoSrc && window.dinnerPhotoSrc(id);
+      if (!src) continue;
+      try {
+        var blob = await (await fetch(src)).blob();
+        var b64 = await new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(String(fr.result).split(',')[1]); }; fr.onerror = rej; fr.readAsDataURL(blob); });
+        await callDinner({ action: 'photo_put', code: code, id: id, b64: b64 });
+        done[id] = 1; lsSet('dinner-photos-backed', JSON.stringify(done));
+      } catch (e) { break; }
+    }
+  }
   function backupData() {
     var out = { v: 1, meals: {}, profile: profile, plan: plan || null, family: famMe(), at: new Date().toISOString() };
     meals.forEach(function (m, k) {
       if (!m) return;
-      if (!m.library) { var copy = Object.assign({}, m); if (copy.photo && !/\.jpg$/.test(copy.photo)) delete copy.photo; out.meals[k] = copy; return; } // dishes Claude invented for you
+      if (!m.library) { out.meals[k] = Object.assign({}, m); return; } // dishes Claude invented for you
       var p = {}, any = false;
       PERSONAL.forEach(function (f) { if (m[f] !== undefined && m[f] !== null && !(Array.isArray(m[f]) && !m[f].length) && m[f] !== 0) { p[f] = m[f]; any = true; } });
       if (any) out.meals[k] = p;
@@ -575,9 +594,10 @@
   function backupNow(force) {
     if (!dinnerFn() || !meals.size) return Promise.resolve();
     var d = backupData(), sig = JSON.stringify([d.meals, d.profile, d.plan, d.family]);
-    if (!force && sig === lastBackup) return Promise.resolve();
+    if (!force && sig === lastBackup) return backupPhotos().catch(function () {});
     return callDinner({ action: 'backup_save', code: backupCode(), data: d }).then(function () {
       lastBackup = sig; backupState.at = new Date().toISOString(); backupState.err = ''; lsSet('dinner-backup-at', backupState.at);
+      return backupPhotos();
     }).catch(function () { backupState.err = "Couldn't reach the server. It'll try again in a minute."; });
   }
   setInterval(function () { backupNow(false); }, 60000);
@@ -587,10 +607,19 @@
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(code)) return Promise.reject({ msg: "That doesn't look like a backup code." });
     return callDinner({ action: 'backup_load', code: code }).then(function (res) {
       var d = res.data || {};
+      var photoJobs = [];
       Object.keys(d.meals || {}).forEach(function (k) {
-        var doc = Object.assign({}, meals.get(k) || {}, d.meals[k]);
+        var cur = meals.get(k) || {}, inc = d.meals[k], doc = Object.assign({}, cur, inc);
         if (!doc.name) return;
+        if (isBlobPhoto(inc.photo)) { doc.photo = cur.photo; photoJobs.push([k, inc.photo]); }
         meals.set(k, doc); if (refs) queue(function () { return refs.meals.doc(k).set(doc); });
+      });
+      // Bring your own photos back onto this phone.
+      if (assets) photoJobs.forEach(function (j) {
+        fetch(photoUrl(code, j[1])).then(function (r) { if (!r.ok) throw r; return r.blob(); }).then(function (b) { return assets.upload(b); }).then(function (up) {
+          patchMeal(j[0], null, function (c) { c.photo = up.id; delete c.photoBorrowed; return c; });
+          var done = backedPhotos(); done[up.id] = 1; lsSet('dinner-photos-backed', JSON.stringify(done));
+        }).catch(function () { /* that photo wasn't backed up yet */ });
       });
       if (d.profile) { profile = Object.assign({}, profile, d.profile); var pr = profile; if (refs) queue(function () { return refs.profile.set(pr); }); }
       if (d.plan) { plan = d.plan; var pl = plan; if (refs) queue(function () { return refs.plan.set(pl); }); }
@@ -614,7 +643,7 @@
     } }, rin, h('button', { type: 'submit' }, 'Restore'));
     return h('div', { class: 'backup' },
       h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Backup' }), h('span', { class: 'muted small', text: 'Last saved ' + when })),
-      h('p', { class: 'muted small', text: 'Your ratings, likes, cooked history, people and plan are saved to your server every minute. To move to a new phone, copy this code and paste it there.' }),
+      h('p', { class: 'muted small', text: 'Your ratings, likes, cooked history, photos you added, people and plan are saved to your server every minute. To move to a new phone, copy this code and paste it there.' }),
       h('div', { class: 'row-code' }, codeBox, copyBtn),
       h('details', null, h('summary', { text: 'Restore from a code' }), form),
       msg);
@@ -630,20 +659,21 @@
       .replace(/^(?:small |large |big |medium )?(?:bags?|packs?|packets?|tubs?|jars?|bottles?|box(?:es)?|cartons?|tins?|cans?|pots?|blocks?|nets?|punnets?|bunch(?:es)?|heads?|bulbs?|loaf|loaves|tray)\s+(?:of\s+)?/i, '')
       .replace(/\s+/g, ' ').trim();
   }
-  function onlinePanel(shopping) {
-    var cur = state.shopOnline, list = [];
-    shopping.forEach(function (g) { g.items.forEach(function (it) { list.push(it); }); });
-    var shops = h('div', { class: 'scroller', role: 'group', 'aria-label': 'Online shop' });
-    ONLINE.forEach(function (o) { shops.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(cur === o[0]), text: o[0], onclick: function () { state.shopOnline = o[0]; lsSet('dinner-online', o[0]); render(); } })); });
-    var copyBtn = h('button', { type: 'button', class: 'pill', onclick: function () {
-      var txt = list.map(searchTerm).filter(Boolean).join('\n');
-      try { navigator.clipboard.writeText(txt).then(function () { copyBtn.lastChild.textContent = 'Copied ' + list.length + ' items'; }, function () { copyBtn.lastChild.textContent = "Couldn't copy"; }); } catch (e) { copyBtn.lastChild.textContent = "Couldn't copy"; }
-    } }, icon('check'), h('span', { text: 'Copy list' }));
-    return h('section', { class: 'online' },
-      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Shop online' }), h('button', { type: 'button', class: 'link', onclick: function () { state.shopOnline = null; render(); } }, 'Close')),
-      h('p', { class: 'muted small', text: 'Tap the search button next to each item to find it on the shop\'s website, then add it to your basket there. Or copy the list and paste it into the shop\'s app.' }),
-      scrollRow(shops, 'online'), h('div', null, copyBtn));
+  function listText(shopping) {
+    var lines = [];
+    shopping.forEach(function (g) { g.items.forEach(function (it) { var t = searchTerm(it); if (t) lines.push(t); }); });
+    return lines.join('\n');
   }
+  function onlineBar(shopping) {
+    var txt = listText(shopping), n = txt ? txt.split('\n').length : 0;
+    var copyBtn = h('button', { type: 'button', class: 'pill', onclick: function () {
+      try { navigator.clipboard.writeText(txt).then(function () { copyBtn.lastChild.textContent = 'Copied ' + n + ' items'; }, function () { copyBtn.lastChild.textContent = "Couldn't copy"; }); } catch (e) { copyBtn.lastChild.textContent = "Couldn't copy"; }
+    } }, icon('check'), h('span', { text: 'Copy list' }));
+    var shareBtn = navigator.share ? h('button', { type: 'button', class: 'pill', onclick: function () { navigator.share({ title: 'Shopping list', text: txt }).catch(function () {}); } }, icon('cart'), h('span', { text: 'Share list' })) : null;
+    return h('div', { class: 'listbtns' }, copyBtn, shareBtn,
+      h('p', { class: 'muted small', text: 'Copies the whole list, one item per line, ready to paste into a shop\'s app or a note.' }));
+  }
+
 
   // ---------- cook mode: one step at a time, big text, screen stays on, tap-to-start timers ----------
   var cook = null, timers = [], timerTick = null;
@@ -1029,7 +1059,7 @@
         h('div', { class: 'muted small', text: 'at ' + plan.shop + (cost.portions ? ' · about ' + money(cost.total / cost.portions) + ' a portion' : '') + '. A guess from typical prices, not your shop\'s live prices.' })));
       state.costEach = cost.each;
     }
-    if (totalItems) wrap.append(state.shopOnline ? onlinePanel(shopping) : h('button', { type: 'button', class: 'pill', onclick: function () { state.shopOnline = lsGet('dinner-online') || (ONLINE.some(function (o) { return o[0] === plan.shop; }) ? plan.shop : 'Tesco'); render(); } }, icon('cart'), h('span', { text: 'Shop online' })));
+    if (totalItems) wrap.append(onlineBar(shopping));
     if (totalItems) wrap.append(prog);
     shopping.forEach(function (g, gi) {
       var box = h('section', { class: 'aisle' }, h('h3', { text: g.aisle }));
@@ -1038,9 +1068,7 @@
         var cb = h('input', { type: 'checkbox', id: 'item-' + gi + '-' + ii, checked: done.has(id),
           onchange: function () { if (cb.checked) done.add(id); else done.delete(id); lsSet(key, JSON.stringify(Array.from(done))); var b = $('.progress .bar i'), t = $('.progress span'); if (b) b.style.width = Math.round(done.size / totalItems * 100) + '%'; if (t) t.textContent = done.size + ' of ' + totalItems + ' in the basket'; } });
         var c = state.costEach && state.costEach[id];
-        var site = state.shopOnline && ONLINE.filter(function (o) { return o[0] === state.shopOnline; })[0];
-        var find = site ? h('a', { class: 'findbtn', href: site[1] + encodeURIComponent(searchTerm(it)), target: '_blank', rel: 'noopener', 'aria-label': 'Search ' + site[0] + ' for ' + searchTerm(it), onclick: function () { if (!cb.checked) { cb.checked = true; cb.dispatchEvent(new Event('change')); } } }, icon('search')) : null;
-        box.append(h('div', { class: 'itemrow' }, h('label', null, cb, h('span', { text: it }), c ? h('span', { class: 'price', text: money(c) }) : null), find));
+        box.append(h('label', null, cb, h('span', { text: it }), c ? h('span', { class: 'price', text: money(c) }) : null));
       });
       wrap.append(box);
     });
@@ -1085,7 +1113,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v36 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v37 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 

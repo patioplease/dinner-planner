@@ -52,6 +52,14 @@ Deno.serve(async (req) => {
     const { error } = await db.from("backups").upsert({ code: b.code, data: b.data, updated_at: new Date().toISOString() });
     return error ? json({ error: "could not save" }, 500) : json({ ok: true, size });
   }
+  if (a === "photo_put") {
+    if (!okCode(b.code) || typeof b.id !== "string" || !/^[A-Za-z0-9_-]{4,80}$/.test(b.id) || typeof b.b64 !== "string") return json({ error: "bad photo" }, 400);
+    if (b.b64.length > 3_000_000) return json({ error: "too big" }, 413);
+    const bytes = Uint8Array.from(atob(b.b64), (c) => c.charCodeAt(0));
+    const path = b.code + "/" + b.id + ".jpg";
+    const { error } = await db.storage.from("photos").upload(path, bytes, { contentType: "image/jpeg", upsert: true });
+    return error ? json({ error: "could not save", detail: error.message }, 500) : json({ path });
+  }
   if (a === "backup_load") {
     if (!okCode(b.code)) return json({ error: "bad code" }, 400);
     const { data } = await db.from("backups").select("data,updated_at").eq("code", b.code).maybeSingle();
