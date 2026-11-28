@@ -552,7 +552,7 @@
     });
 
     var goBtn = h('button', { type: 'button', class: 'go', id: 'go', onclick: pickWeek }, icon('cart'), h('span', { text: 'What am I eating this week?' }));
-    var inventBtn = h('button', { type: 'button', class: 'ghost', onclick: generate }, icon('spark'), h('span', null, h('b', { text: 'Invent brand-new dishes' }), h('small', { text: 'Slower · Claude writes new recipes' })));
+    var inventBtn = h('button', { type: 'button', class: 'ghost', onclick: generate }, icon('spark'), h('span', null, h('b', { text: 'Invent brand-new dishes' }), h('small', { text: 'Slower · Claude writes new recipes based on your likes and dislikes' })));
     inventBtn.disabled = state.busy || !sample;
     goBtn.disabled = state.busy || !sample;
     var stop = h('button', { type: 'button', class: 'link', onclick: function () { if (ctl) ctl.abort(); } }, 'Stop');
