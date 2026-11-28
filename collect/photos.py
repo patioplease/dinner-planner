@@ -8,8 +8,8 @@ for c in json.load(open("collect/chosen.json")):
     if os.path.exists(p): continue
     try:
         r = S.get(c["image"], timeout=30); r.raise_for_status()
-        im = Image.open(io.BytesIO(r.content)).convert("RGB"); im.thumbnail((900, 900))
-        im.save(p, "JPEG", quality=80, optimize=True, progressive=True); ok += 1
+        im = Image.open(io.BytesIO(r.content)).convert("RGB"); im.thumbnail((640, 640))
+        im.save(p, "JPEG", quality=78, optimize=True, progressive=True); ok += 1
     except Exception as e:
         fail += 1; bad.append(c["id"] + " " + str(e)[:80])
     time.sleep(0.3)
