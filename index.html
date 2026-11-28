@@ -267,8 +267,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=17"></script>
-<script src="shim.js?v=17"></script>
+<script src="config.js?v=18"></script>
+<script src="shim.js?v=18"></script>
 <script>
 (function () {
   'use strict';
@@ -404,7 +404,9 @@
   }
   function people() {
     var p = Array.isArray(profile.people) && profile.people.length ? profile.people : [{ name: 'Me', portions: profile.portions || 2, on: true }];
-    return p.map(function (x) { return { name: String(x.name || 'Someone'), portions: Math.max(1, Math.min(6, parseInt(x.portions, 10) || 1)), on: x.on !== false }; });
+    var out = p.map(function (x) { return { name: String(x.name || 'Someone'), portions: Math.max(1, Math.min(6, parseInt(x.portions, 10) || 1)), on: x.on !== false }; });
+    if (!out.some(function (x) { return x.on; })) out[0].on = true;
+    return out;
   }
   function syncPortions() {
     var n = people().filter(function (x) { return x.on; }).reduce(function (a, x) { return a + x.portions; }, 0);
@@ -518,7 +520,7 @@
     var ppl = people(), eat = h('div', { class: 'scroller', role: 'group', 'aria-label': "Who's eating" });
     ppl.forEach(function (p, i) {
       eat.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(p.on !== false), text: p.name + ' ×' + p.portions,
-        onclick: function () { var next = people().map(function (x, j) { return j === i ? Object.assign({}, x, { on: x.on === false }) : x; }); savePeople(next); } }));
+        onclick: function () { var next = people().map(function (x, j) { return j === i ? Object.assign({}, x, { on: x.on === false }) : x; }); if (!next.some(function (x) { return x.on; })) { state.status = 'Someone has to be eating!'; state.statusErr = false; render(); return; } savePeople(next); } }));
     });
     var eatBox = h('div', null,
       h('div', { class: 'sec' }, h('span', { class: 'cap', text: "Who's eating" }),
@@ -711,7 +713,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v17 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v18 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -907,14 +909,14 @@
       ? 'Include exactly these favourites, using these exact names: ' + favs.join('; ') + '. Every other dinner must be a new dish that is not in the history.'
       : 'No favourites were asked for. Include at most one LIKED dish from the history, and only if it was not planned in the last 14 days. Every other dinner must be a new dish that is not in the history.';
     return [
-      'Plan ' + N + ' home-cooked dinners for one UK household, with full recipes and one combined shopping list. Reply with ONLY one JSON object and no other text.',
+      'Plan ' + N + ' home-cooked dinners for one UK household, with full recipes. Reply with ONLY one JSON object and no other text: no markdown fences, no comments.',
       '',
       'WHAT I KNOW ABOUT THE HOUSEHOLD (always follow):',
       notes,
       '',
       (function () { var t = tasteSummary(); return t.rated ? 'LEARNED FROM THEIR RATINGS (lean towards the first list, away from the second): enjoys ' + (t.likes.join(', ') || 'nothing clear yet') + '; less keen on ' + (t.dislikes.join(', ') || 'nothing clear yet') + '.' : 'LEARNED FROM THEIR RATINGS: nothing yet.'; })(),
       '',
-      'SETTINGS: shop at ' + state.shop + ', ' + N + ' dinners, ' + P + ' portions per dinner. Scale every recipe amount and the shopping list to ' + P + ' portions.',
+      'SETTINGS: shop at ' + state.shop + ', ' + N + ' dinners, ' + P + ' portions per dinner. Write every recipe amount for ' + P + ' portions.',
       '',
       'HISTORY (dishes already planned, with feedback; more stars means they enjoyed it more):',
       hist,
@@ -925,12 +927,12 @@
       '3. Make the week varied and healthy: oily fish once, at least one bean, lentil or chickpea dish, a different main protein most nights, at least five different vegetables in different colours across the week, wholegrains where they fit, no two similar cuisines back to back, red meat at most twice.',
       '4. Weeknight cooking: about 40 minutes or less, one pan or one tray where possible.',
       '5. British English and UK names (mince, courgette, aubergine, coriander, tin, spring onions). Metric units and oven temperatures in Celsius with fan.',
-      '6. Pick items that ' + state.shop + ' normally stocks. The shopping list combines all recipes, grouped by aisle, in realistic pack amounts. Assume salt, pepper and cooking oil are at home; list other staples to check in pantryCheck.',
+      '6. Use ingredients that ' + state.shop + ' normally stocks. List every ingredient with a metric amount, one per line, like "1 onion, chopped" or "400g tin chopped tomatoes". Keep each recipe to at most 12 ingredients and 6 steps.',
       '7. Order the dinners so the quickest-spoiling ingredients (fish, fresh leaves, mince) are cooked first, and set cookEarly to true for those.',
       '8. In every recipe step put each quantity in bold with ** around it, for example "Heat **1 tbsp olive oil** in a large pan."',
       '',
       'JSON SHAPE:',
-      '{"meals":[{"name":"Dish name","blurb":"one short line","tags":["fish","omega-3"],"cookEarly":false,"time":"30 min","ingredients":["500g beef mince"],"steps":["Heat **1 tbsp olive oil** in a large pan."]}],"shopping":[{"aisle":"Fruit and veg","items":["2 red peppers"]}],"pantryCheck":["soy sauce"],"note":"One sentence on how the week is balanced."}'
+      '{"meals":[{"name":"Dish name","blurb":"one short line","tags":["fish","omega-3"],"cookEarly":false,"time":"30 min","ingredients":["500g beef mince"],"steps":["Heat **1 tbsp olive oil** in a large pan."]}],"note":"One sentence on how the week is balanced."}'
     ].join('\n');
   }
   function normalise(d) {
@@ -949,15 +951,16 @@
     not_granted: "Claude isn't allowed on this page yet. Allow it in the page permissions, then reload.",
     sampling_disabled: "Claude isn't available on this account.",
     rate_limited: 'Too many requests, or your Claude usage limit is reached. Try again later.',
-    invalid_json: 'The plan came back garbled. Tap the button to try again.',
+    invalid_json: "Claude's reply came back in the wrong format twice. Try again, or plan fewer dinners.",
     prompt_too_large: 'Too much history to send. Remove a few old notes and try again.',
     cancelled: 'Stopped.',
     no_key: 'Add your Anthropic API key in the Me tab first.',
     bad_key: "Anthropic didn't accept that API key. Check it in the Me tab.",
     no_credit: 'Your Anthropic account is out of credit.',
-    bad_json: 'The plan came back garbled. Tap the button to try again.',
+    bad_json: "Claude's reply came back in the wrong format twice. Try again, or plan fewer dinners.",
     network: "Couldn't reach Anthropic. Check your connection and try again.",
-    api_error: 'Anthropic returned an error. Try again in a moment.'
+    api_error: 'Anthropic returned an error. Try again in a moment.',
+    too_long: 'The recipes ran too long to finish. Try again with fewer dinners.'
   };
   // ---------- planning from the recipe library (fast) ----------
   function libraryKeys() {
@@ -1012,7 +1015,7 @@
     if (/\begg|milk|butter|cheese|cheddar|parmesan|mozzarella|feta|halloumi|yoghurt|cream|crème|creme|soured/.test(n)) return 'Dairy and eggs';
     if (/bread|loaf|pitta|tortilla|wrap|naan|\bbuns?\b|\brolls?\b|flatbread|ciabatta|taco shell|sourdough|pastry/.test(n)) return 'Bakery';
     if (/\btins?\b|passata|coconut milk|houmous|olives|capers|pineapple|baked beans|kidney beans|black beans|cannellini|butter beans|chickpeas|lentils/.test(n)) return 'Tins and jars';
-    if (/rice|pasta|spaghetti|penne|farfalle|linguine|tagliatelle|noodle|couscous|quinoa|barley|gnocchi|lasagne|grains|peanuts|almonds|seeds|apricots|risotto/.test(n)) return 'Dry goods';
+    if (/rice|pasta|spaghetti|penne|farfalle|linguine|tagliatelle|noodle|couscous|quinoa|barley|gnocchi|lasagne|grains|peanuts|almonds|seeds|apricots|risotto|orzo|bulgur|oats|macaroni|rigatoni|fusilli|pappardelle|tortellini|ravioli/.test(n)) return 'Dry goods';
     return 'Fruit and veg';
   }
   var COUNTERS = /^(head|bunch|bag|pack|sheet|ball|block|pouch|nest|tin|piece|stick|clove)s?\b/;
@@ -1335,14 +1338,20 @@
     state.status = 'Thinking...'; state.statusErr = false; setBusy(true);
     var N = state.dinners;
     try {
-      var data = await sample.json(buildPrompt(), {
-        signal: ctl.signal, cache: false,
-        onText: function (u) {
-          if (u.text.indexOf('"shopping"') !== -1) setStatus('Building your shopping list...');
-          else setStatus('Writing dinner ' + Math.min(N, (u.text.match(/"blurb"/g) || []).length + 1) + ' of ' + N + '...');
+      var clean = null;
+      for (var attempt = 0; attempt < 2 && !clean; attempt++) {
+        try {
+          var data = await sample.json(buildPrompt(), {
+            signal: ctl.signal, cache: false,
+            onText: function (u) { setStatus((attempt ? 'Trying again: w' : 'W') + 'riting dinner ' + Math.min(N, (u.text.match(/"blurb"/g) || []).length + 1) + ' of ' + N + '...'); }
+          });
+          clean = normalise(data);
+        } catch (e1) {
+          var c1 = e1 && e1.code;
+          if (attempt === 0 && (c1 === 'bad_json' || c1 === 'invalid_json' || c1 === 'too_long')) continue;
+          throw e1;
         }
-      });
-      var clean = normalise(data);
+      }
       plan = Object.assign({ createdAt: new Date().toISOString(), shop: state.shop, portions: state.portions }, clean);
       state.favs.clear();
       var snapshot = plan;
@@ -1357,9 +1366,12 @@
         meals.set(m.slug, doc);
         if (refs) queue(function () { return refs.meals.doc(m.slug).set(doc); });
       });
+      // Recipes are already written for this many portions, so the list is built without rescaling.
+      var quick = localList(snapshot.meals.map(function (m) { return m.slug; }), 2);
+      snapshot.shopping = quick.shopping; snapshot.pantryCheck = quick.pantryCheck;
       if (refs) queue(function () { return refs.plan.set(snapshot); });
       if (window.dinner && window.dinner.settings.getAutoPhotos()) setTimeout(function () { fillPhotos(false); }, 300);
-      state.status = 'Done. ' + plan.meals.length + ' dinners for ' + plan.shop + '.'; state.statusErr = false;
+      state.status = 'Done. ' + plan.meals.length + ' new dinners for ' + plan.shop + '. Your shopping list is ready.'; state.statusErr = false;
     } catch (e) {
       var code = e && e.code;
       state.status = ERR[code] || 'Something went wrong planning the week. Tap the button to try again.'; state.statusErr = code !== 'cancelled';

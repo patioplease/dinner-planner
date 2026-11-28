@@ -184,14 +184,27 @@
   }
   function parseJson(text) {
     var s = String(text || '').replace(/```(?:json)?/gi, '');
-    var a = s.indexOf('{'), b = s.lastIndexOf('}');
-    if (a < 0 || b <= a) throw { code: 'bad_json' };
-    try { return JSON.parse(s.slice(a, b + 1)); } catch (e) { throw { code: 'bad_json' }; }
+    var a = s.indexOf('{');
+    if (a < 0) throw { code: 'bad_json' };
+    // Take the first complete top-level object, ignoring anything after it.
+    var depth = 0, inStr = false, esc = false, end = -1;
+    for (var i = a; i < s.length; i++) {
+      var ch = s[i];
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true; else if (ch === '{') depth++; else if (ch === '}') { depth--; if (!depth) { end = i; break; } }
+    }
+    var chunk = end > 0 ? s.slice(a, end + 1) : s.slice(a, s.lastIndexOf('}') + 1);
+    try { return JSON.parse(chunk); } catch (e) {
+      try { return JSON.parse(chunk.replace(/,\s*([}\]])/g, '$1')); } catch (e2) {
+        try { localStorage.setItem('dinner-v1:lastBadReply', String(text).slice(0, 4000)); } catch (e3) { /* ignore */ }
+        throw { code: 'bad_json' };
+      }
+    }
   }
   async function streamText(body, signal, onText) {
     body.stream = true;
     var r = await request(body, signal);
-    var reader = r.body.getReader(), dec = new TextDecoder(), buf = '', text = '';
+    var reader = r.body.getReader(), dec = new TextDecoder(), buf = '', text = '', stop = '';
     try {
       for (;;) {
         var chunk = await reader.read();
@@ -204,19 +217,21 @@
           var ev; try { ev = JSON.parse(line.slice(5)); } catch (e) { continue; }
           if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') {
             text += ev.delta.text; if (onText) onText({ text: text, delta: ev.delta.text });
-          } else if (ev.type === 'error') throw { code: 'api_error', message: JSON.stringify(ev.error || ev) };
+          } else if (ev.type === 'message_delta' && ev.delta && ev.delta.stop_reason) stop = ev.delta.stop_reason;
+          else if (ev.type === 'error') throw { code: (ev.error && ev.error.type === 'overloaded_error') ? 'rate_limited' : 'api_error', message: JSON.stringify(ev.error || ev) };
         }
       }
     } catch (e) {
       if (e && e.name === 'AbortError') throw { code: 'cancelled' };
       throw e;
     }
+    if (stop === 'max_tokens') throw { code: 'too_long', text: text };
     return text;
   }
   var sample = {
     json: async function (prompt, opts) {
       opts = opts || {};
-      var text = await streamText({ model: settings.getModel(), max_tokens: 12000, messages: [{ role: 'user', content: prompt }] }, opts.signal, opts.onText);
+      var text = await streamText({ model: settings.getModel(), max_tokens: 16000, messages: [{ role: 'user', content: prompt }] }, opts.signal, opts.onText);
       return parseJson(text);
     }
   };
