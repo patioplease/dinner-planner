@@ -146,6 +146,28 @@
 
   /* rows */
   .rows { display: grid; }
+  .tools { display: flex; gap: 10px; flex-wrap: wrap; }
+  .swapmenu { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0 14px; }
+  .dayrow { padding-top: 14px; }
+  .daypick { background: transparent; color: var(--green); border: 0; font: inherit; font-weight: 700; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; padding: 0; cursor: pointer; }
+  .tonight { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; display: grid; gap: 4px; margin-bottom: 6px; }
+  .tonight p { margin: 0; } .tonight a { color: var(--fg); }
+  .hot { display: grid; gap: 6px; justify-items: start; }
+  .cookthis { margin-top: 6px; }
+  .feed li { display: grid; gap: 4px; }
+  .cook { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; grid-template-rows: auto auto 1fr auto auto; padding: calc(env(safe-area-inset-top, 0px) + 12px) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(16px, env(safe-area-inset-left, 0px)); gap: 12px; }
+  .cook-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .cook-title { font-family: var(--serif); font-weight: 700; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cook-bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; } .cook-bar i { display: block; height: 100%; background: var(--green); }
+  .cook-body { overflow-y: auto; align-self: center; }
+  .cook-n { color: var(--muted); font-size: 14px; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 10px; }
+  .cook-step { font-size: 24px; line-height: 1.45; margin: 0; }
+  .cook-tms { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  .cook-timers { display: grid; gap: 8px; }
+  .ctimer { display: flex; justify-content: space-between; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .ctimer.done { border-color: var(--green); color: var(--green); }
+  .cook-nav { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+
   .budget { display: grid; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
   .budget .big { font-family: var(--display, Georgia, serif); font-size: 28px; font-weight: 700; }
   .aisle label .price { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; padding-left: 10px; }
@@ -280,8 +302,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=27"></script>
-<script src="shim.js?v=27"></script>
+<script src="config.js?v=28"></script>
+<script src="shim.js?v=28"></script>
 <script>
 (function () {
   'use strict';
@@ -366,6 +388,8 @@
 
   // Static icon shapes (no user data goes into these strings).
   var PATHS = {
+    play: 'M8 5v14l11-7z',
+    clock: 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z',
     people: 'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',
     right: 'M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z',
     spark: 'M12 2l1.8 5.6L19.5 9l-5.7 1.6L12 16l-1.8-5.4L4.5 9l5.7-1.4zM19 14l.9 2.6 2.6.9-2.6.9L19 21l-.9-2.6-2.6-.9 2.6-.9zM5 15l.7 1.8 1.8.7-1.8.7L5 20l-.7-1.8-1.8-.7 1.8-.7z',
@@ -483,6 +507,84 @@
     return el;
   }
   function fmtDate(s) { return dayOf(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
+
+
+  // ---------- cook mode: one step at a time, big text, screen stays on, tap-to-start timers ----------
+  var cook = null, timers = [], timerTick = null;
+  function timersIn(text) {
+    var out = [], re = /(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*(hrs?|hours?|mins?|minutes?)\b/gi, m;
+    while ((m = re.exec(text))) {
+      var n = parseFloat(m[2] || m[1]), secs = /^h/i.test(m[3]) ? n * 3600 : n * 60;
+      if (secs >= 60 && secs <= 6 * 3600 && !out.some(function (x) { return x.secs === secs; })) out.push({ secs: secs, label: m[0].replace(/\s+/g, ' ') });
+    }
+    return out;
+  }
+  function fmtClock(s) { s = Math.max(0, Math.round(s)); var h2 = Math.floor(s / 3600), m2 = Math.floor(s % 3600 / 60), ss = s % 60; return (h2 ? h2 + ':' + pad(m2) : m2) + ':' + pad(ss); }
+  function beep() {
+    try { var A = window.AudioContext || window.webkitAudioContext, ac = new A(); [0, 0.35, 0.7].forEach(function (t) { var o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ac.destination); g.gain.setValueAtTime(0.25, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t + 0.3); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.3); }); } catch (e) { /* no sound */ }
+    try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]); } catch (e) { /* no vibration */ }
+  }
+  function timerDone(t) {
+    beep();
+    try {
+      if ('Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(function (r) { r.showNotification('Timer done', { body: t.name + ': ' + t.label, icon: 'icon-192.png', tag: 'timer-' + t.id }); });
+    } catch (e) { /* ignore */ }
+  }
+  function startTimer(name, tm) {
+    timers.push({ id: Date.now(), name: name, label: tm.label, end: Date.now() + tm.secs * 1000, done: false });
+    askToNotify();
+    if (!timerTick) timerTick = setInterval(function () {
+      timers.forEach(function (t) { if (!t.done && Date.now() >= t.end) { t.done = true; timerDone(t); } });
+      paintTimers();
+    }, 1000);
+    paintTimers();
+  }
+  function paintTimers() {
+    var box = document.getElementById('cook-timers'); if (!box) return;
+    box.replaceChildren();
+    timers.forEach(function (t) {
+      box.append(h('div', { class: 'ctimer' + (t.done ? ' done' : '') }, h('span', { text: t.done ? 'Done: ' + t.label : fmtClock((t.end - Date.now()) / 1000) }),
+        h('button', { type: 'button', class: 'link', 'aria-label': 'Clear timer', text: t.done ? 'OK' : 'Cancel', onclick: function () { timers = timers.filter(function (x) { return x !== t; }); if (!timers.length) { clearInterval(timerTick); timerTick = null; } paintTimers(); } })));
+    });
+  }
+  var wakeLock = null;
+  function holdScreen(on) {
+    try {
+      if (on && navigator.wakeLock && !wakeLock) navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; l.addEventListener('release', function () { wakeLock = null; }); }).catch(function () {});
+      if (!on && wakeLock) { wakeLock.release(); wakeLock = null; }
+    } catch (e) { /* not supported */ }
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && cook) holdScreen(true); });
+  function openCook(r, factor) { cook = { r: r, factor: factor || 1, i: 0 }; holdScreen(true); paintCook(); }
+  function closeCook() { cook = null; holdScreen(false); var el = document.getElementById('cook'); if (el) el.remove(); }
+  function paintCook() {
+    var el = document.getElementById('cook');
+    if (!el) { el = h('div', { id: 'cook', class: 'cook', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Cook mode' }); document.body.append(el); }
+    var r = cook.r, steps = r.steps || [], i = cook.i, last = i >= steps.length;
+    el.replaceChildren();
+    var body = h('div', { class: 'cook-body' });
+    if (last) {
+      body.append(h('p', { class: 'cook-n', text: 'All done' }), h('p', { class: 'cook-step', text: 'Enjoy your ' + r.name + '. Tap Cooked on the recipe to log it and rate it.' }));
+    } else {
+      var text = scaleStep(steps[i], cook.factor);
+      body.append(h('p', { class: 'cook-n', text: 'Step ' + (i + 1) + ' of ' + steps.length }), rich(h('p', { class: 'cook-step' }), text));
+      var tms = timersIn(String(steps[i]).replace(/\*\*/g, ''));
+      if (tms.length) {
+        var tb = h('div', { class: 'cook-tms' });
+        tms.forEach(function (tm) { tb.append(h('button', { type: 'button', class: 'pill', onclick: function () { startTimer(r.name, tm); } }, icon('clock'), h('span', { text: 'Start ' + tm.label + ' timer' }))); });
+        body.append(tb);
+      }
+    }
+    el.append(
+      h('div', { class: 'cook-top' }, h('span', { class: 'cook-title', text: r.name }), h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Close cook mode', onclick: closeCook }, icon('close'))),
+      h('div', { class: 'cook-bar' }, h('i', { style: 'width:' + Math.round(Math.min(i, steps.length) / Math.max(1, steps.length) * 100) + '%' })),
+      body,
+      h('div', { id: 'cook-timers', class: 'cook-timers' }),
+      h('div', { class: 'cook-nav' },
+        h('button', { type: 'button', class: 'pill', disabled: i === 0, onclick: function () { cook.i = Math.max(0, i - 1); paintCook(); } }, 'Back'),
+        last ? h('button', { type: 'button', class: 'go', onclick: closeCook }, 'Finish') : h('button', { type: 'button', class: 'go', onclick: function () { cook.i = i + 1; paintCook(); } }, i === steps.length - 1 ? 'Done' : 'Next step')));
+    paintTimers();
+  }
 
   // ---------- routing ----------
   function parseHash() {
@@ -602,21 +704,40 @@
         h('p', { text: 'Pick a shop and tap the green button. You get the dinners, every recipe and one shopping list.' })));
       return wrap;
     }
+    var days = planDays();
+    var order = plan.meals.slice().sort(function (a, b) { return (days[a.slug] || 'z') < (days[b.slug] || 'z') ? -1 : 1; });
+    var tonight = order.filter(function (x) { return days[x.slug] === today(); })[0];
+    var tmr = order.filter(function (x) { return days[x.slug] === dayKey(1); })[0];
+    var heads = [];
+    if (tonight) heads.push(h('p', null, h('strong', { text: 'Tonight: ' }), h('a', { href: '#r-' + tonight.slug, text: tonight.name })));
+    var thaw = tmr && defrostHint(tmr);
+    if (thaw) heads.push(h('p', { class: 'muted' }, document.createTextNode('Tomorrow is ' + tmr.name + '. ' + thaw)));
     var rows = h('div', { class: 'rows' });
-    plan.meals.forEach(function (pm) {
+    if (heads.length) rows.append(h('div', { class: 'tonight' }, heads));
+    order.forEach(function (pm) {
       var r = recipeFor(pm.slug) || pm, meta = meals.get(pm.slug) || {};
       var tags = (pm.tags || []).map(function (t) { return h('span', { class: 'tag', text: t }); });
       if (pm.cookEarly) tags.unshift(h('span', { class: 'tag early', text: 'Cook early' }));
       var sub = h('div', { class: 'pmeta' });
       if (meta.stars) sub.append(starRow(meta.stars));
       if (meta.rating === 'like') sub.append(icon('heart', 'heart'));
+      var sel = h('select', { class: 'daypick', 'aria-label': 'Day for ' + pm.name, onchange: function () { setDay(pm.slug, sel.value); } });
+      for (var di = 0; di < 8; di++) { var dk = dayKey(di); sel.append(h('option', { value: dk, text: dayLabel(dk) })); }
+      if (days[pm.slug] && !Array.prototype.some.call(sel.options, function (o) { return o.value === days[pm.slug]; })) sel.prepend(h('option', { value: days[pm.slug], text: dayLabel(days[pm.slug]) }));
+      sel.value = days[pm.slug] || '';
+      rows.append(h('div', { class: 'dayrow' }, sel));
       rows.append(h('div', { class: 'row-wrap' },
         h('button', { type: 'button', class: 'row', onclick: function () { openDetail(pm.slug); } },
           poster(r, 'sm'),
           h('div', { style: 'min-width:0' }, h('h3', { text: pm.name }), pm.blurb ? h('p', { text: pm.blurb }) : null, h('div', { class: 'tags' }, tags), sub)),
         h('div', { class: 'row-acts' },
-          h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Swap ' + pm.name + ' for something else', title: 'Swap', onclick: function () { swapDish(pm.slug); } }, icon('swap')),
+          h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Swap ' + pm.name + ' for something else', 'aria-expanded': String(state.swapMenu === pm.slug), title: 'Swap', onclick: function () { state.swapMenu = state.swapMenu === pm.slug ? null : pm.slug; render(); } }, icon('swap')),
           h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Remove ' + pm.name + ' from this week', title: 'Remove', onclick: function () { removeDish(pm.slug); } }, icon('close')))));
+      if (state.swapMenu === pm.slug) {
+        var menu = h('div', { class: 'swapmenu', role: 'group', 'aria-label': 'Swap ' + pm.name + ' for' }, h('span', { class: 'muted small', text: 'Swap for something' }));
+        SWAP_WHY.forEach(function (w) { menu.append(h('button', { type: 'button', class: 'chip', text: w[1], onclick: function () { swapDish(pm.slug, w[0]); } })); });
+        rows.append(menu);
+      }
     });
     wrap.append(h('div', null,
       h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Cook this week' }), h('button', { type: 'button', class: 'pill', onclick: function () { go('shop'); } }, icon('cart'), h('span', { text: 'Shopping list' }))),
@@ -754,7 +875,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v27 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v28 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -842,11 +963,13 @@
     if (cookedDates.length) wrap.append(h('p', { class: 'note', text: 'Cooked ' + cookedDates.length + (cookedDates.length === 1 ? ' time' : ' times') + ' · last on ' + fmtDate(cookedDates.slice().sort().pop()) }));
 
     if (r.steps && r.steps.length) {
+      var toolsRow = h('div', { class: 'tools' }, h('button', { type: 'button', class: 'tool go-cook', onclick: function () { openCook(r, factor); } }, icon('play'), h('span', { text: 'Cook mode' })));
       if (tts) {
         var sp = h('button', { type: 'button', class: 'tool', id: 'speak' }, icon('speaker'), h('span', { text: speaking === key ? 'Stop reading' : 'Read it out' }));
         sp.addEventListener('click', function () { toggleSpeak(r); });
-        wrap.append(h('div', null, sp));
+        toolsRow.append(sp);
       }
+      wrap.append(toolsRow);
       var ing = h('ul'); (r.ingredients || []).forEach(function (i) { ing.append(h('li', { text: scaleLead(i, factor) })); });
       var steps = h('ol'); r.steps.forEach(function (s) { steps.append(rich(h('li'), scaleStep(s, factor))); });
       var pstep = h('div', { class: 'stepper' },
@@ -1323,13 +1446,52 @@
   }
 
   // ---------- swapping or removing one dinner ----------
+  function dayKey(off) { var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + off); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function dayLabel(k) {
+    if (k === dayKey(0)) return 'Tonight';
+    if (k === dayKey(1)) return 'Tomorrow';
+    return new Date(k + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+  }
+  // Each dinner gets a day. New plans fill the coming days in order (cook-early dishes first); you can move any of them.
+  function planDays() {
+    if (!plan) return {};
+    var d = Object.assign({}, plan.days || {}), used = {}, changed = false;
+    Object.keys(d).forEach(function (k) { used[d[k]] = 1; });
+    var start = new Date().getHours() >= 20 ? 1 : 0, off = start;
+    plan.meals.forEach(function (pm) {
+      if (d[pm.slug]) return;
+      while (used[dayKey(off)]) off++;
+      d[pm.slug] = dayKey(off); used[d[pm.slug]] = 1; changed = true;
+    });
+    if (changed) { plan = Object.assign({}, plan, { days: d }); var p = plan; if (refs) queue(function () { return refs.plan.set(p); }); }
+    return d;
+  }
+  function setDay(slugKey, k) {
+    var d = Object.assign({}, plan.days || {}); d[slugKey] = k;
+    plan = Object.assign({}, plan, { days: d }); var p = plan; if (refs) queue(function () { return refs.plan.set(p); });
+    render();
+  }
+  function defrostHint(pm) {
+    var m = meals.get(pm.slug) || pm, t = (m.ingredients || []).join(' ').toLowerCase(), hit = t.match(/chicken|turkey|beef|steak|mince|lamb|pork|sausage|salmon|cod|haddock|hake|fish fillet|prawn/);
+    if (!hit) return '';
+    var what = { steak: 'steak', mince: 'mince', sausage: 'sausages', prawn: 'prawns', 'fish fillet': 'fish' }[hit[0]] || hit[0];
+    return 'If the ' + what + ' is frozen, move it to the fridge tonight.';
+  }
   function rebuildList() {
     var picks = plan.meals.map(function (x) { return x.slug; });
     var quick = localList(picks, plan.portions || state.portions);
+    if (plan.days) { var keepD = {}; picks.forEach(function (k) { if (plan.days[k]) keepD[k] = plan.days[k]; }); plan = Object.assign({}, plan, { days: keepD }); }
     plan = Object.assign({}, plan, { shopping: quick.shopping, pantryCheck: quick.pantryCheck, listPending: false });
     var p = plan; if (refs) queue(function () { return refs.plan.set(p); });
   }
-  function swapDish(slugKey) {
+  function dishCost(m) {
+    var t = 0; (m.ingredients || []).forEach(function (i) { if (!/^(?:[\d½¼¾.\s]+(?:tbsp|tsp)\b|pinch|drizzle|splash|salt|black pepper|olive oil|vegetable oil|sunflower oil)/i.test(i)) t += priceItem(i); });
+    return t;
+  }
+  function minsOf(m) { var t = String(m.time || ''), h = t.match(/(\d+)\s*hr/), mm = t.match(/(\d+)\s*min/); return (h ? +h[1] * 60 : 0) + (mm ? +mm[1] : 0) || 999; }
+  var SWAP_WHY = [['any', 'Surprise me'], ['cheaper', 'Cheaper'], ['quicker', 'Quicker'], ['veggie', 'Veggie'], ['nofish', 'No fish'], ['nomeat', 'No red meat']];
+  function swapDish(slugKey, why) {
+    state.swapMenu = null;
     if (!plan) return;
     var idx = plan.meals.findIndex(function (x) { return x.slug === slugKey; }); if (idx < 0) return;
     var skipped = (plan.skipped || []).concat([slugKey]);
@@ -1339,14 +1501,26 @@
       var m = meals.get(k), last = Date.parse(m.lastPlanned) || 0;
       return !inPlan[k] && skipped.indexOf(k) < 0 && now - last > 14 * 864e5;
     });
-    if (!pool.length) { state.status = "There's nothing left to swap in. Try removing it instead."; state.statusErr = true; render(); return; }
+    var oldCost = dishCost(old), oldMins = minsOf(old);
+    pool = pool.filter(function (k) {
+      var m = meals.get(k), gg = groupOf(m);
+      if (why === 'cheaper') return dishCost(m) < oldCost * 0.85;
+      if (why === 'quicker') return minsOf(m) <= Math.min(35, oldMins - 10);
+      if (why === 'veggie') return gg === 'veggie';
+      if (why === 'nofish') return !/fish|seafood/.test(gg);
+      if (why === 'nomeat') return gg !== 'red meat';
+      return true;
+    });
+    if (!pool.length) { state.status = why && why !== 'any' ? "Couldn't find a " + ({ cheaper: 'cheaper', quicker: 'quicker', veggie: 'veggie', nofish: 'non-fish', nomeat: 'non-red-meat' }[why] || '') + " swap you haven't had lately. Try another option." : "There's nothing left to swap in. Try removing it instead."; state.statusErr = true; render(); return; }
+    if (why && why !== 'any') g = null; // the reason matters more than keeping the same protein
     var sty = {}; plan.meals.forEach(function (x, i) { if (i !== idx) stylesOf(meals.get(x.slug) || x).forEach(function (y) { sty[y] = (sty[y] || 0) + 1; }); });
     function sc(k) { var m = meals.get(k), over = stylesOf(m).some(function (y) { return (sty[y] || 0) >= 2; }); return Math.random() * 2 + (m.timesPlanned ? 0 : 1.5) + Math.max(-3, Math.min(3, affinity(m))) * 0.6 + (groupOf(m) === g ? 4 : 0) - (over ? 5 : 0); }
     var best = pool.map(function (k) { return { k: k, s: sc(k) }; }).sort(function (a, b) { return b.s - a.s; })[0].k;
     var v = meals.get(best), stamp = plan.createdAt;
     var nm = plan.meals.slice();
     nm[idx] = { name: v.name, slug: best, blurb: v.blurb || '', tags: (v.tags || []).slice(0, 3), cookEarly: v.cookEarly === true, time: v.time || '', ingredients: v.ingredients || [], steps: v.steps || [] };
-    plan = Object.assign({}, plan, { meals: nm, skipped: skipped });
+    var nd = Object.assign({}, plan.days || {}); if (nd[slugKey]) { nd[best] = nd[slugKey]; delete nd[slugKey]; }
+    plan = Object.assign({}, plan, { meals: nm, skipped: skipped, days: nd });
     var doc = Object.assign({}, v, { timesPlanned: (v.timesPlanned || 0) + 1, lastPlanned: stamp });
     meals.set(best, doc); if (refs) queue(function () { return refs.meals.doc(best).set(doc); });
     rebuildList();
@@ -1382,6 +1556,22 @@
     if (/beef|lamb|steak|mince|red meat/.test(t)) return 'red meat';
     return 'veggie';
   }
+  // Things that go off or come in bigger packs than one dinner needs: sharing them across the week wastes less.
+  var PERISH = ['spinach', 'coriander', 'parsley', 'basil', 'mint', 'dill', 'chives', 'coconut milk', 'double cream', 'crème fraîche', 'creme fraiche', 'soured cream', 'yogurt', 'yoghurt',
+    'feta', 'halloumi', 'mozzarella', 'ricotta', 'paneer', 'mushroom', 'pepper', 'courgette', 'aubergine', 'spring onion', 'leek', 'celery', 'cabbage', 'kale', 'pak choi', 'beansprout',
+    'cherry tomato', 'avocado', 'cucumber', 'lime', 'lemongrass', 'ginger', 'chorizo', 'bacon', 'pancetta', 'tortilla', 'pitta', 'naan', 'puff pastry', 'filo', 'broccoli', 'green bean', 'butternut'];
+  var perishCache = {};
+  function perishOf(k) {
+    if (perishCache[k]) return perishCache[k];
+    var m = meals.get(k) || {}, t = (m.ingredients || []).join(' ').toLowerCase(), out = {};
+    PERISH.forEach(function (p) { if (t.indexOf(p) >= 0 && !(p === 'pepper' && !/(red|green|yellow|orange|romano) pepper|peppers/.test(t))) out[p] = 1; });
+    return (perishCache[k] = out);
+  }
+  function shareBonus(k, picks) {
+    var mine = perishOf(k), n = 0;
+    picks.forEach(function (o) { var other = perishOf(o); Object.keys(mine).forEach(function (p) { if (other[p]) n++; }); });
+    return Math.min(3, n * 0.9);
+  }
   function localPick(keys, N) {
     var now = Date.now(), fortnight = 14 * 864e5;
     var favs = Array.from(state.favs).filter(function (k) { return meals.has(k); });
@@ -1414,10 +1604,12 @@
     }
     function take(c) { c.styles.forEach(function (x) { styleCount[x] = (styleCount[x] || 0) + 1; }); picks.push(c.k); count[c.g] = (count[c.g] || 0) + 1; if (c.slow) slow++; if (c.liked) liked++; c.used = true; }
     // Oily fish once, and something veggie, then the best of the rest.
+    function best(list) { var b = null, bs = -1e9; list.forEach(function (x) { var v = x.s + shareBonus(x.k, picks); if (v > bs) { bs = v; b = x; } }); return b; }
     ['oily fish', 'veggie'].forEach(function (g) {
-      if (picks.length < N && !count[g]) { var c = scored.filter(function (x) { return !x.used && x.g === g && ok(x); })[0]; if (c) take(c); }
+      if (picks.length < N && !count[g]) { var c = best(scored.filter(function (x) { return !x.used && x.g === g && ok(x); })); if (c) take(c); }
     });
-    scored.forEach(function (c) { if (picks.length < N && !c.used && ok(c)) take(c); });
+    // Then the best of the rest, nudged towards dinners that use up each other's leftovers.
+    while (picks.length < N) { var nx = best(scored.filter(function (x) { return !x.used && ok(x); })); if (!nx) break; take(nx); }
     scored.forEach(function (c) { if (picks.length < N && !c.used) take(c); });
     // Cook the quickest-spoiling dinners first.
     return picks.sort(function (a, b) { return (meals.get(b).cookEarly ? 1 : 0) - (meals.get(a).cookEarly ? 1 : 0); });
@@ -1661,6 +1853,22 @@
       lsSet('dinner-family', JSON.stringify({ name: n, code: cd })); state.feed = null; state.feedErr = ''; loadFeed();
     } }, h('p', { class: 'muted', text: 'Everyone in your group uses the same friends code. Share it with them along with the app link.' }), nameIn, codeIn, h('button', { type: 'submit', class: 'go' }, 'Join friends'));
   }
+  function cookThisBtn(slugKey, dish) {
+    if (!meals.has(slugKey)) return null;
+    var inPlan = plan && plan.meals.some(function (x) { return x.slug === slugKey; });
+    return h('button', { type: 'button', class: 'pill small cookthis', disabled: inPlan, text: inPlan ? 'In your week' : 'Cook this', onclick: function () { addDish(slugKey); } });
+  }
+  function addDish(slugKey) {
+    var v = meals.get(slugKey); if (!v) return;
+    if (!plan) { state.status = 'Plan a week first, then add ' + v.name + ' to it.'; state.statusErr = true; go('week'); render(); return; }
+    var stamp = plan.createdAt;
+    plan = Object.assign({}, plan, { meals: plan.meals.concat([{ name: v.name, slug: slugKey, blurb: v.blurb || '', tags: (v.tags || []).slice(0, 3), cookEarly: v.cookEarly === true, time: v.time || '', ingredients: v.ingredients || [], steps: v.steps || [] }]) });
+    var doc = Object.assign({}, v, { timesPlanned: (v.timesPlanned || 0) + 1, lastPlanned: stamp });
+    meals.set(slugKey, doc); if (refs) queue(function () { return refs.meals.doc(slugKey).set(doc); });
+    rebuildList();
+    state.status = v.name + ' added to your week. Shopping list updated.'; state.statusErr = false;
+    render();
+  }
   function familyView() {
     var wrap = h('div', { class: 'stack' }), c = famCfg(), me = famMe();
     wrap.append(h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Friends' }), me.code ? h('span', { class: 'muted', text: me.name + ' · ' + me.code }) : null));
@@ -1680,6 +1888,21 @@
       });
       wrap.append(h('div', null, h('p', { class: 'muted', text: 'Friends favourites' }), strip));
     }
+    var weekAgo = Date.now() - 7 * 864e5, loved = {};
+    feed.forEach(function (e) {
+      if (Date.parse(e.created_at) < weekAgo || !(e.action === 'loved' || (e.stars && e.stars >= 4))) return;
+      var x = (loved[e.slug] = loved[e.slug] || { slug: e.slug, dish: e.dish, people: {} }); x.people[e.person] = 1;
+    });
+    var hot = Object.keys(loved).map(function (k) { return loved[k]; }).sort(function (a, b) { return Object.keys(b.people).length - Object.keys(a.people).length; }).slice(0, 8);
+    if (hot.length) {
+      var hs = h('div', { class: 'favs', role: 'list', 'aria-label': 'Most loved this week' });
+      hot.forEach(function (t) {
+        var n = Object.keys(t.people).length, m = Object.assign({ name: t.dish }, meals.get(t.slug) || {}, { slug: t.slug });
+        hs.append(h('div', { class: 'hot' }, h('button', { type: 'button', class: 'pbtn fav', 'aria-label': t.dish, onclick: function () { if (meals.has(t.slug)) openDetail(t.slug); } }, poster(m)),
+          h('span', { class: 'muted small', text: n + (n === 1 ? ' person loved it' : ' people loved it') }), cookThisBtn(t.slug, t.dish)));
+      });
+      wrap.append(h('div', null, h('p', { class: 'muted', text: 'Most loved this week' }), hs));
+    }
     var head = h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Recent activity' }), h('button', { type: 'button', class: 'link', onclick: function () { state.feed = null; loadFeed(); } }, state.feedBusy ? 'Loading...' : 'Refresh'));
     wrap.append(head);
     if (state.feedErr) wrap.append(h('p', { class: 'status err', text: state.feedErr }));
@@ -1693,7 +1916,8 @@
         poster(m, 'mini'),
         h('div', { style: 'min-width:0' },
           h('p', null, h('strong', { text: who }), document.createTextNode(' ' + verb + ' '), h('span', { class: 'dish', text: e.dish })),
-          h('p', { class: 'muted' }, (e.stars ? h('span', { class: 'gold', text: starsText(e.stars) + '  ' }) : null), document.createTextNode(ago(e.created_at)))))));
+          h('p', { class: 'muted' }, (e.stars ? h('span', { class: 'gold', text: starsText(e.stars) + '  ' }) : null), document.createTextNode(ago(e.created_at))))),
+        e.person !== me.name && e.action !== 'not again' ? cookThisBtn(e.slug, e.dish) : null));
     });
     wrap.append(list);
     wrap.append(h('button', { type: 'button', class: 'link', onclick: function () { lsSet('dinner-family', '{}'); state.feed = null; render(); } }, 'Change name or friends code'));

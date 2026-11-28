@@ -120,7 +120,7 @@
 
   // The recipe library ships with the app. New recipes are added once per library version;
   // ratings, history and your own photos are never touched.
-  var LIB_VERSION = 3;
+  var LIB_VERSION = 4;
   async function mergeLibrary() {
     try {
       if ((lsGet('libv') || 0) >= LIB_VERSION) return;
@@ -129,6 +129,11 @@
       var lib = await r.json(), base = 'data/users/local/profile/meals/';
       (lib.recipes || []).forEach(function (e) {
         var path = base + e.slug, d = docs[path];
+        if (e.remove) {
+          // Taken out of the library (e.g. needs an air fryer). Kept if you've already planned, cooked or rated it.
+          if (d && d.library && !d.timesPlanned && !(d.cooked || []).length && !d.rating && !d.stars) delete docs[path];
+          return;
+        }
         if (!d) {
           if (!e.recipe) return;
           docs[path] = Object.assign({ rating: null, stars: null, cooked: [], timesPlanned: 0, library: true }, e.recipe, e.photo ? { photo: e.photo } : {});
