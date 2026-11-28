@@ -269,8 +269,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=19"></script>
-<script src="shim.js?v=19"></script>
+<script src="config.js?v=20"></script>
+<script src="shim.js?v=20"></script>
 <script>
 (function () {
   'use strict';
@@ -422,7 +422,7 @@
   function patchMeal(slugKey, base, fn) {
     var prev = meals.get(slugKey) || base || {}, cur = Object.assign({}, prev);
     var next = fn(cur);
-    tasteCache = null;
+    tasteCache = null; borrowCache = {};
     familyEvent(slugKey, prev, next);
     meals.set(slugKey, next);
     render();
@@ -445,9 +445,22 @@
       /bean|lentil|chickpea|veg|tofu|egg/.test(s) ? 148 : /pasta|noodle|rice/.test(s) ? 42 : 262;
     return (base + (hs % 24) - 12 + 360) % 360;
   }
-  function photoId(m) {
+  function photoSrc(id) { return window.dinnerPhotoSrc ? window.dinnerPhotoSrc(id) : '/_blob/' + id; }
+  function rawPhotoId(m) {
     if (!m || typeof m.photo !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(m.photo)) return null;
-    return window.dinnerPhotoSrc ? window.dinnerPhotoSrc(m.photo) : '/_blob/' + m.photo;
+    return photoSrc(m.photo);
+  }
+  // Any dish without its own photo shows the closest library dish's photo until a real one is found.
+  var borrowCache = {};
+  function isBorrowed(m) { return !!(m && (m.photoBorrowed || (!rawPhotoId(m) && borrowedFor(m)))); }
+  function borrowedFor(m) {
+    if (!m || !m.name) return null;
+    if (borrowCache[m.name] === undefined) { var b = similarPhoto(m); if (b || meals.size > 20) borrowCache[m.name] = b; return b; }
+    return borrowCache[m.name];
+  }
+  function photoId(m) {
+    var p = rawPhotoId(m); if (p) return p;
+    var b = borrowedFor(m); return b ? photoSrc(b) : null;
   }
   function poster(m, cls) {
     var hu = hueFor(m), pid = photoId(m);
@@ -715,7 +728,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v19 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v20 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -761,7 +774,7 @@
     var baseN = baseServes(r), viewN = state.viewPortions[key] || (plan && plan.meals && plan.meals.some(function (x) { return x.slug === key; }) ? plan.portions : state.portions) || baseN, factor = viewN / baseN;
     var bits = [r.time, viewN + (viewN === 1 ? ' portion' : ' portions')].filter(Boolean).join(' · ');
     var bigPhoto = photoId(meta);
-    if (bigPhoto) wrap.append(h('figure', { class: 'hero' }, h('img', { class: 'backdrop', src: bigPhoto, alt: (meta.photoBorrowed ? 'Photo of a similar dish to ' : 'Photo of ') + r.name }), meta.photoBorrowed ? h('figcaption', { text: 'Photo of a similar dish' }) : null));
+    if (bigPhoto) wrap.append(h('figure', { class: 'hero' }, h('img', { class: 'backdrop', src: bigPhoto, alt: (isBorrowed(meta) ? 'Photo of a similar dish to ' : 'Photo of ') + r.name }), isBorrowed(meta) ? h('figcaption', { text: 'Photo of a similar dish' }) : null));
     wrap.append(h('div', { class: 'd-head' }, poster(r), h('div', null, h('h1', { text: r.name }),
       bits ? h('p', { class: 'd-meta', text: bits }) : null,
       r.tags && r.tags.length ? h('div', { class: 'tags' }, r.tags.map(function (x) { return h('span', { class: 'tag', text: x }); })) : null)));
@@ -1101,7 +1114,7 @@
     var c = (m.cooked || []).length; if (c) { s += Math.min(1, c * 0.3); any = true; }
     return any ? s : null;
   }
-  var tasteCache = null;
+  var tasteCache = null; borrowCache = {};
   function tasteModel() {
     if (tasteCache) return tasteCache;
     var w = {}, rated = 0;
@@ -1183,7 +1196,7 @@
   function similarPhoto(m) {
     var f = featuresOf(m), best = null, bestS = 0;
     meals.forEach(function (o, k) {
-      if (!o || o.photoBorrowed || !photoId(o) || o.name === m.name) return;
+      if (!o || o.photoBorrowed || !rawPhotoId(o) || o.name === m.name) return;
       var g = featuresOf(o), s = 0;
       Object.keys(f).forEach(function (x) { if (g[x]) s += (x.indexOf('style:') === 0 ? 3 : x.indexOf('protein:') === 0 ? 2 : 1) * f[x] * g[x]; });
       if (s > bestS) { bestS = s; best = o.photo; }
@@ -1487,7 +1500,7 @@
     var out = [], weekAgo = Date.now() - 7 * 864e5;
     var inPlan = {}; ((plan && plan.meals) || []).forEach(function (p) { inPlan[p.slug] = true; });
     meals.forEach(function (m, k) {
-      if (!m || !m.name || (photoId(m) && !m.photoBorrowed)) return;
+      if (!m || !m.name || (rawPhotoId(m) && !m.photoBorrowed)) return;
       if (!force && m.photoTried && Date.parse(m.photoTried) > weekAgo) return;
       out.push(k);
     });
@@ -1560,7 +1573,7 @@
     refs.meals.onSnapshot(function (snap) {
       var m = new Map();
       snap.docs.forEach(function (d) { m.set(d.id, d.data()); });
-      meals = m; tasteCache = null; render();
+      meals = m; tasteCache = null; borrowCache = {}; render();
     }, failed);
     refs.plan.onSnapshot(function (snap) {
       var next = snap.exists ? snap.data() : null;
