@@ -147,6 +147,11 @@
   /* rows */
   .rows { display: grid; }
   .tools { display: flex; gap: 10px; flex-wrap: wrap; }
+  .pantry { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 16px; }
+  .pantry h3 { margin: 0; } .pantry p { margin: 0 0 4px; }
+  .pantry-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pantry-chips .chip { min-height: 36px; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+  .pantry-chips .chip .ico svg { width: 16px; height: 16px; }
   .start-box { border-top: 1px solid var(--line); padding-top: 14px; min-width: 0; max-width: 100%; }
   .card > * { min-width: 0; }
   .start-box .sec { border: 0; padding: 0; margin-bottom: 8px; }
@@ -314,8 +319,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=31"></script>
-<script src="shim.js?v=31"></script>
+<script src="config.js?v=32"></script>
+<script src="shim.js?v=32"></script>
 <script>
 (function () {
   'use strict';
@@ -862,17 +867,23 @@
     var key = 'dp-checked-' + plan.createdAt, done = new Set();
     try { JSON.parse(lsGet(key) || '[]').forEach(function (x) { done.add(x); }); } catch (e) { /* ignore */ }
     if (plan.listPending) wrap.append(h('p', { class: 'note', text: 'Claude is tidying this list into pack sizes. It updates in a few seconds unless you start ticking.' }));
-    var totalItems = (plan.shopping || []).reduce(function (a, g) { return a + g.items.length; }, 0);
+    // Cupboard items are assumed at home; any you tap "Need it" on move onto the list (and into the cost).
+    var needKey = 'dp-need-' + plan.createdAt, need = [];
+    try { need = JSON.parse(lsGet(needKey) || '[]'); } catch (e) { need = []; }
+    var pantry = plan.pantryCheck || [];
+    need = need.filter(function (x) { return pantry.indexOf(x) >= 0; });
+    var shopping = (plan.shopping || []).concat(need.length ? [{ aisle: 'Cupboard top-ups', items: need }] : []);
+    var totalItems = shopping.reduce(function (a, g) { return a + g.items.length; }, 0);
     var prog = h('div', { class: 'progress' }, h('div', { class: 'bar' }, h('i', { style: 'width:' + (totalItems ? Math.round(done.size / totalItems * 100) : 0) + '%' })), h('span', { class: 'muted small', text: done.size + ' of ' + totalItems + ' in the basket' }));
     if (totalItems) {
-      var cost = listCost(plan);
+      var cost = listCost(Object.assign({}, plan, { shopping: shopping }));
       wrap.append(h('div', { class: 'budget' },
         h('div', null, h('div', { class: 'cap', text: 'Rough cost' }), h('div', { class: 'big', text: 'About ' + money(Math.round(cost.total)) })),
         h('div', { class: 'muted small', text: 'at ' + plan.shop + (cost.portions ? ' · about ' + money(cost.total / cost.portions) + ' a portion' : '') + '. A guess from typical prices, not your shop\'s live prices.' })));
       state.costEach = cost.each;
     }
     if (totalItems) wrap.append(prog);
-    (plan.shopping || []).forEach(function (g, gi) {
+    shopping.forEach(function (g, gi) {
       var box = h('section', { class: 'aisle' }, h('h3', { text: g.aisle }));
       g.items.forEach(function (it, ii) {
         var id = g.aisle + '|' + it;
@@ -883,7 +894,20 @@
       });
       wrap.append(box);
     });
-    if (plan.pantryCheck && plan.pantryCheck.length) wrap.append(h('p', { class: 'note', text: 'Check you already have: ' + plan.pantryCheck.join(', ') + '.' }));
+    if (pantry.length) {
+      var chips = h('div', { class: 'pantry-chips' });
+      pantry.forEach(function (p) {
+        var on = need.indexOf(p) >= 0;
+        chips.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick: function () {
+          var n = need.filter(function (x) { return x !== p; }); if (!on) n.push(p);
+          lsSet(needKey, JSON.stringify(n)); render();
+        } }, on ? icon('check') : null, h('span', { text: p.charAt(0).toUpperCase() + p.slice(1) })));
+      });
+      wrap.append(h('section', { class: 'pantry' },
+        h('h3', { text: 'From the cupboard' }),
+        h('p', { class: 'muted small', text: "Not on the list or in the cost, because most kitchens have them. Tap any you're out of and they move onto the list." }),
+        chips));
+    }
     return wrap;
   }
 
@@ -911,7 +935,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v31 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v32 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1333,7 +1357,7 @@
     [/chopped tomatoes|plum tomatoes|passata/, 0.4, 500, 0.5, 'g'], [/coconut milk/, 0.9, 400, 0.9, 'ml'], [/chickpea|lentil|bean/, 0.5, 400, 0.5, 'g'],
     [/basmati|rice(?! noodle)/, 0, 1000, 1.1, 'g'], [/risotto|arborio|orzo|pearl barley|spelt/, 0, 500, 1.2, 'g'], [/noodle/, 0, 300, 0.95, 'g'],
     [/couscous|bulgur|quinoa/, 0, 500, 1.0, 'g'], [/gnocchi/, 0, 500, 1.0, 'g'], [/spaghetti|pasta|penne|fusilli|linguine|tagliatelle|rigatoni|farfalle|macaroni|lasagne|conchiglie/, 0, 500, 0.55, 'g'],
-    [/tortilla|wrap/, 0.12, 0, 0], [/pitta/, 0.1, 0, 0], [/naan/, 0.4, 0, 0], [/\broll|bun|baguette|ciabatta|bread|sourdough/, 0.3, 0, 0], [/pastry|filo/, 1.1, 0, 0],
+    [/tortilla|wrap/, 0.12, 0, 0], [/pitta/, 0.1, 0, 0], [/naan/, 0.4, 0, 0], [/\broll|bun|baguette|ciabatta|bread|sourdough/, 0.3, 0, 0], [/pastry|filo/, 0, 270, 1.3, 'g'],
     [/breadcrumb|panko/, 0, 200, 0.9, 'g'], [/wine/, 0, 750, 4.0, 'ml'], [/stock/, 0.08, 0, 0], [/pesto|curry paste|harissa|gochujang|miso/, 1.2, 0, 0],
     [/olive|caper|sun-?dried|jalapeño|gherkin|kimchi/, 1.1, 0, 0], [/nut|seed/, 0, 200, 1.5, 'g']
   ];
