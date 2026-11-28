@@ -339,8 +339,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=41"></script>
-<script src="shim.js?v=41"></script>
+<script src="config.js?v=42"></script>
+<script src="shim.js?v=42"></script>
 <script>
 (function () {
   'use strict';
@@ -988,47 +988,45 @@
   function recipesView() {
     var all = [];
     meals.forEach(function (v, k) { all.push(Object.assign({ slug: k }, v)); });
-    var filters = [['all', 'All'], ['liked', 'Liked'], ['cooked', 'Cooked'], ['unrated', 'Not rated'], ['g:chicken', 'Chicken'], ['g:veggie', 'Veggie'], ['g:fish', 'Fish'], ['g:red meat', 'Beef and lamb'], ['g:pork', 'Pork'], ['quick', 'Quick']];
+    var hasWeek = !!(plan && plan.meals && plan.meals.length), dd = hasWeek ? planDays() : {};
+    if (!state.filterChosen) state.filter = hasWeek ? 'week' : 'all';
+    if (state.filter === 'week' && !hasWeek) state.filter = 'all';
+    var weekSlugs = hasWeek ? plan.meals.map(function (x) { return x.slug; }) : [];
+    var filters = (hasWeek ? [['week', 'This week']] : []).concat([['all', 'All'], ['liked', 'Liked'], ['cooked', 'Cooked'], ['unrated', 'Not rated'], ['g:chicken', 'Chicken'], ['g:veggie', 'Veggie'], ['g:fish', 'Fish'], ['g:red meat', 'Beef and lamb'], ['g:pork', 'Pork'], ['quick', 'Quick']]);
     var bar = h('div', { class: 'scroller', role: 'group', 'aria-label': 'Filter' });
     filters.forEach(function (f) {
-      bar.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(state.filter === f[0]), text: f[1], onclick: function () { state.filter = f[0]; render(); } }));
+      bar.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(state.filter === f[0]), text: f[1], onclick: function () { state.filter = f[0]; state.filterChosen = true; render(); } }));
     });
     var q = (state.q || '').trim().toLowerCase();
     var list = all.filter(function (m) {
       if (q && (String(m.name || '') + ' ' + (m.tags || []).join(' ') + ' ' + (m.ingredients || []).join(' ')).toLowerCase().indexOf(q) < 0) return false;
+      if (state.filter === 'week') return weekSlugs.indexOf(m.slug) >= 0;
       if (state.filter.indexOf('g:') === 0) { var g = groupOf(m); return state.filter === 'g:fish' ? /fish|seafood/.test(g) : g === state.filter.slice(2); }
       if (state.filter === 'quick') return (parseInt(m.time, 10) || 99) <= 30 && !/hr/.test(m.time || '');
       if (state.filter === 'liked') return m.rating === 'like';
       if (state.filter === 'cooked') return (m.cooked || []).length > 0;
       if (state.filter === 'unrated') return !m.stars && !m.rating;
       return true;
-    }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    }).sort(function (a, b) {
+      if (state.filter === 'week') return (dd[a.slug] || 'z') < (dd[b.slug] || 'z') ? -1 : 1;
+      return String(a.name).localeCompare(String(b.name));
+    });
     var grid = h('div', { class: 'grid' }), shown = state.recipeLimit || 48;
     list.slice(0, shown).forEach(function (m) {
       var meta = h('div', { class: 'pmeta' });
       if (m.stars) meta.append(starRow(m.stars));
       if (m.rating === 'like') meta.append(icon('heart', 'heart'));
       if ((m.cooked || []).length) meta.append(icon('eye', 'eye'));
+      if (state.filter === 'week' && dd[m.slug]) meta.prepend(h('span', { class: 'daylbl', text: dayLabel(dd[m.slug]).replace(/ \d+ \w+$/, '') }));
       grid.append(h('button', { type: 'button', class: 'pbtn', 'aria-label': m.name, onclick: function () { openDetail(m.slug); } }, poster(m), meta));
     });
     var search = h('input', { class: 'search', id: 'recipe-search', type: 'search', placeholder: 'Search ' + all.length + ' recipes or ingredients', value: state.q || '', 'aria-label': 'Search recipes' });
     search.addEventListener('input', function () { state.q = search.value; state.recipeLimit = 48; render(); var el = $('#recipe-search'); if (el) { el.focus(); var n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) { /* ignore */ } } });
     var more = list.length > shown ? h('button', { type: 'button', class: 'pill more', text: 'Show more (' + (list.length - shown) + ' left)', onclick: function () { state.recipeLimit = shown + 48; render(); } }) : null;
-    // This week's dinners first, in day order, with the day under each.
     var week = null;
-    if (plan && plan.meals && plan.meals.length && !q) {
-      var dd = planDays(), wk = h('div', { class: 'favs', role: 'list', 'aria-label': "This week's dinners" });
-      plan.meals.slice().sort(function (a, b) { return (dd[a.slug] || 'z') < (dd[b.slug] || 'z') ? -1 : 1; }).forEach(function (pm) {
-        var m = Object.assign({}, meals.get(pm.slug) || {}, { name: pm.name, tags: pm.tags, slug: pm.slug });
-        var lbl = dd[pm.slug] ? dayLabel(dd[pm.slug]).replace(/ \d+ \w+$/, '') : '';
-        wk.append(h('div', { class: 'hot', role: 'listitem' }, h('button', { type: 'button', class: 'pbtn fav', 'aria-label': pm.name + (lbl ? ', ' + lbl : ''), onclick: function () { openDetail(pm.slug); } }, poster(m)),
-          lbl ? h('span', { class: 'muted small daylbl', text: lbl }) : null));
-      });
-      week = h('div', null, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'This week' }), h('span', { class: 'muted', text: plan.meals.length + ' dinners' })), wk);
-    }
     return h('div', { class: 'stack' },
       week,
-      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'All recipes' }), h('span', { class: 'muted', text: list.length + (list.length === 1 ? ' recipe' : ' recipes') })),
+      h('div', { class: 'sec' }, h('span', { class: 'cap', text: state.filter === 'week' ? 'This week' : 'Recipes' }), h('span', { class: 'muted', text: list.length + (state.filter === 'week' ? ' dinners' : list.length === 1 ? ' recipe' : ' recipes') })),
       search, bar,
       list.length ? grid : null, more, list.length ? null : h('div', { class: 'empty' }, h('h2', { text: 'Nothing here' }), h('p', { text: state.filter === 'all' ? 'Plan a week and every recipe is saved here.' : 'No recipes match this filter yet.' })));
   }
@@ -1147,7 +1145,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v41 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v42 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
