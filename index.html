@@ -269,8 +269,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=20"></script>
-<script src="shim.js?v=20"></script>
+<script src="config.js?v=21"></script>
+<script src="shim.js?v=21"></script>
 <script>
 (function () {
   'use strict';
@@ -728,7 +728,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v20 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v21 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1400,6 +1400,10 @@
       if (refs) queue(function () { return refs.plan.set(snapshot); });
       if (window.dinner && window.dinner.settings.getAutoPhotos()) setTimeout(function () { fillPhotos(false); }, 300);
       state.status = 'Done. ' + plan.meals.length + ' new dinners for ' + plan.shop + '. Your shopping list is ready.'; state.statusErr = false;
+      setBusy(false);
+      await dealCards(snapshot.meals.map(function (m) { return m.slug; }));
+      state.enterList = true;
+      go('shop');
     } catch (e) {
       var code = e && e.code;
       state.status = ERR[code] || 'Something went wrong planning the week. Tap the button to try again.'; state.statusErr = code !== 'cancelled';
