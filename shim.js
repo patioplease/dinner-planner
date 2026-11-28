@@ -120,7 +120,7 @@
 
   // The recipe library ships with the app. New recipes are added once per library version;
   // ratings, history and your own photos are never touched.
-  var LIB_VERSION = 1;
+  var LIB_VERSION = 1; // bumped to 2 when the real-recipe library lands
   async function mergeLibrary() {
     try {
       if ((lsGet('libv') || 0) >= LIB_VERSION) return;
@@ -132,8 +132,16 @@
         if (!d) {
           if (!e.recipe) return;
           docs[path] = Object.assign({ rating: null, stars: null, cooked: [], timesPlanned: 0, library: true }, e.recipe, e.photo ? { photo: e.photo } : {});
-        } else if (e.photo && (!d.photo || /\.jpg$/.test(d.photo))) {
-          d.photo = e.photo;
+          return;
+        }
+        if (e.real && e.recipe) {
+          // A real published recipe for a dish you already have: new method and amounts, your name, ratings and history kept.
+          ['ingredients', 'steps', 'time', 'serves', 'source'].forEach(function (f) { if (e.recipe[f]) d[f] = e.recipe[f]; });
+          if (!d.blurb && e.recipe.blurb) d.blurb = e.recipe.blurb;
+          if (!d.tags && e.recipe.tags) d.tags = e.recipe.tags;
+        }
+        if (e.photo && (!d.photo || d.photoBorrowed || /\.jpg$/.test(d.photo))) {
+          d.photo = e.photo; delete d.photoBorrowed;
         }
       });
       persist();

@@ -146,6 +146,10 @@
 
   /* rows */
   .rows { display: grid; }
+  .source { color: var(--muted); font-size: 14px; margin: 18px 0 0; }
+  .source a { color: var(--blue, #40BCF4); text-decoration: none; }
+  .search { width: 100%; box-sizing: border-box; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 999px; padding: 11px 16px; font: inherit; font-size: 16px; }
+  .more { justify-self: center; }
   .hero { margin: 0; position: relative; }
   .hero figcaption { position: absolute; left: 10px; bottom: 10px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; padding: 3px 8px; border-radius: 999px; }
   .deal { position: fixed; inset: 0; z-index: 50; background: rgba(10, 12, 15, .72); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); opacity: 0; overflow: hidden; pointer-events: none; }
@@ -621,29 +625,36 @@
   function recipesView() {
     var all = [];
     meals.forEach(function (v, k) { all.push(Object.assign({ slug: k }, v)); });
-    var filters = [['all', 'All'], ['liked', 'Liked'], ['cooked', 'Cooked'], ['unrated', 'Not rated']];
+    var filters = [['all', 'All'], ['liked', 'Liked'], ['cooked', 'Cooked'], ['unrated', 'Not rated'], ['g:chicken', 'Chicken'], ['g:veggie', 'Veggie'], ['g:fish', 'Fish'], ['g:red meat', 'Beef and lamb'], ['g:pork', 'Pork'], ['quick', 'Quick']];
     var bar = h('div', { class: 'scroller', role: 'group', 'aria-label': 'Filter' });
     filters.forEach(function (f) {
       bar.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(state.filter === f[0]), text: f[1], onclick: function () { state.filter = f[0]; render(); } }));
     });
+    var q = (state.q || '').trim().toLowerCase();
     var list = all.filter(function (m) {
+      if (q && (String(m.name || '') + ' ' + (m.tags || []).join(' ') + ' ' + (m.ingredients || []).join(' ')).toLowerCase().indexOf(q) < 0) return false;
+      if (state.filter.indexOf('g:') === 0) { var g = groupOf(m); return state.filter === 'g:fish' ? /fish|seafood/.test(g) : g === state.filter.slice(2); }
+      if (state.filter === 'quick') return (parseInt(m.time, 10) || 99) <= 30 && !/hr/.test(m.time || '');
       if (state.filter === 'liked') return m.rating === 'like';
       if (state.filter === 'cooked') return (m.cooked || []).length > 0;
       if (state.filter === 'unrated') return !m.stars && !m.rating;
       return true;
     }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
-    var grid = h('div', { class: 'grid' });
-    list.forEach(function (m) {
+    var grid = h('div', { class: 'grid' }), shown = state.recipeLimit || 48;
+    list.slice(0, shown).forEach(function (m) {
       var meta = h('div', { class: 'pmeta' });
       if (m.stars) meta.append(starRow(m.stars));
       if (m.rating === 'like') meta.append(icon('heart', 'heart'));
       if ((m.cooked || []).length) meta.append(icon('eye', 'eye'));
       grid.append(h('button', { type: 'button', class: 'pbtn', 'aria-label': m.name, onclick: function () { openDetail(m.slug); } }, poster(m), meta));
     });
+    var search = h('input', { class: 'search', id: 'recipe-search', type: 'search', placeholder: 'Search ' + all.length + ' recipes or ingredients', value: state.q || '', 'aria-label': 'Search recipes' });
+    search.addEventListener('input', function () { state.q = search.value; state.recipeLimit = 48; render(); var el = $('#recipe-search'); if (el) { el.focus(); var n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) { /* ignore */ } } });
+    var more = list.length > shown ? h('button', { type: 'button', class: 'pill more', text: 'Show more (' + (list.length - shown) + ' left)', onclick: function () { state.recipeLimit = shown + 48; render(); } }) : null;
     return h('div', { class: 'stack' },
       h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Recipes' }), h('span', { class: 'muted', text: list.length + (list.length === 1 ? ' recipe' : ' recipes') })),
-      bar,
-      list.length ? grid : h('div', { class: 'empty' }, h('h2', { text: 'Nothing here' }), h('p', { text: state.filter === 'all' ? 'Plan a week and every recipe is saved here.' : 'No recipes match this filter yet.' })));
+      search, bar,
+      list.length ? grid : null, more, list.length ? null : h('div', { class: 'empty' }, h('h2', { text: 'Nothing here' }), h('p', { text: state.filter === 'all' ? 'Plan a week and every recipe is saved here.' : 'No recipes match this filter yet.' })));
   }
 
   function diaryView() {
@@ -837,6 +848,11 @@
         h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Ingredients' })), ing,
         h('div', { style: 'height:20px' }),
         h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Method' })), steps));
+      var src = r.source || meta.source;
+      if (src && /^https:\/\//.test(src.url || '')) {
+        var who = src.author && src.site && src.author.toLowerCase().indexOf(src.site.split('.')[0]) < 0 ? src.author + ', ' + src.site : (src.site || src.author || 'the original');
+        wrap.append(h('p', { class: 'source' }, h('span', { text: 'Recipe from ' }), h('a', { href: src.url, target: '_blank', rel: 'noopener', text: who + ' ↗' })));
+      }
     } else {
       wrap.append(h('p', { class: 'muted', text: 'No recipe saved for this one yet.' }));
     }
