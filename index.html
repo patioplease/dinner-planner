@@ -146,6 +146,9 @@
 
   /* rows */
   .rows { display: grid; }
+  .budget { display: grid; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .budget .big { font-family: var(--display, Georgia, serif); font-size: 28px; font-weight: 700; }
+  .aisle label .price { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; padding-left: 10px; }
   .source { color: var(--muted); font-size: 14px; margin: 18px 0 0; }
   .source a { color: var(--blue, #40BCF4); text-decoration: none; }
   .search { width: 100%; box-sizing: border-box; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 999px; padding: 11px 16px; font: inherit; font-size: 16px; }
@@ -277,8 +280,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=25"></script>
-<script src="shim.js?v=25"></script>
+<script src="config.js?v=27"></script>
+<script src="shim.js?v=27"></script>
 <script>
 (function () {
   'use strict';
@@ -704,6 +707,13 @@
     if (plan.listPending) wrap.append(h('p', { class: 'note', text: 'Claude is tidying this list into pack sizes. It updates in a few seconds unless you start ticking.' }));
     var totalItems = (plan.shopping || []).reduce(function (a, g) { return a + g.items.length; }, 0);
     var prog = h('div', { class: 'progress' }, h('div', { class: 'bar' }, h('i', { style: 'width:' + (totalItems ? Math.round(done.size / totalItems * 100) : 0) + '%' })), h('span', { class: 'muted small', text: done.size + ' of ' + totalItems + ' in the basket' }));
+    if (totalItems) {
+      var cost = listCost(plan);
+      wrap.append(h('div', { class: 'budget' },
+        h('div', null, h('div', { class: 'cap', text: 'Rough cost' }), h('div', { class: 'big', text: 'About ' + money(Math.round(cost.total)) })),
+        h('div', { class: 'muted small', text: 'at ' + plan.shop + (cost.portions ? ' · about ' + money(cost.total / cost.portions) + ' a portion' : '') + '. A guess from typical prices, not your shop\'s live prices.' })));
+      state.costEach = cost.each;
+    }
     if (totalItems) wrap.append(prog);
     (plan.shopping || []).forEach(function (g, gi) {
       var box = h('section', { class: 'aisle' }, h('h3', { text: g.aisle }));
@@ -711,7 +721,8 @@
         var id = g.aisle + '|' + it;
         var cb = h('input', { type: 'checkbox', id: 'item-' + gi + '-' + ii, checked: done.has(id),
           onchange: function () { if (cb.checked) done.add(id); else done.delete(id); lsSet(key, JSON.stringify(Array.from(done))); var b = $('.progress .bar i'), t = $('.progress span'); if (b) b.style.width = Math.round(done.size / totalItems * 100) + '%'; if (t) t.textContent = done.size + ' of ' + totalItems + ' in the basket'; } });
-        box.append(h('label', null, cb, h('span', { text: it })));
+        var c = state.costEach && state.costEach[id];
+        box.append(h('label', null, cb, h('span', { text: it }), c ? h('span', { class: 'price', text: money(c) }) : null));
       });
       wrap.append(box);
     });
@@ -743,7 +754,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v25 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v27 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1082,8 +1093,13 @@
     var scale = (portions || 2) / 2, items = {}, order = [], pantry = {};
     keys.forEach(function (k) {
       ((meals.get(k) || {}).ingredients || []).forEach(function (raw) {
-        var line = String(raw).replace(/\([^)]*\)/g, '').replace(/ made up to.*$/, '').split(/,| to serve| for /)[0].replace(/\s+/g, ' ').trim();
-        if (!line || /^extra /i.test(line)) return;
+        var line = String(raw).replace(/\b(skin-on|bone-in|skinless|boneless|free-range|raw|cooked),\s*/gi, '$1 ').replace(/\([^)]*\)/g, '').replace(/ made up to.*$/, '').split(/,| to serve| for /)[0].replace(/\s+/g, ' ').trim();
+        // Real recipes keep their prep notes ("halved if large", "about 140g each"); the list only needs the thing to buy.
+        line = line.replace(/^(?:the )?juice (?:of )?(?:½|1\/2|a|1) (lemon|lime|orange)s?\b.*$/i, '1 $1').replace(/^(?:the )?zest (?:of )?(?:½|1\/2|a|1) (lemon|lime|orange)s?\b.*$/i, '1 $1')
+          .replace(/\s+(?:about|approx\.?|roughly \d|at room temperature|if large|or more|plus extra|plus more|you need)\b.*$/i, '')
+          .replace(/^(.*?[a-z]{3,}.*?)\s+(?:(?:very |finely |roughly |thinly |thickly )?(?:chopped|sliced|diced|grated|crushed|minced|shredded|halved|quartered|peeled|trimmed|drained|rinsed|beaten|torn|deseeded|cut|picked|crumbled|skinned|softened|toasted|snipped|separated|bashed|zested|juiced|stalks removed|leaves picked|skin and|white part))\b.*$/i, function (all, head) { return /^[\d½¼¾\/.\sx]*(?:kg|g|ml|l|tbsp|tsp|small|large|medium)?$/i.test(head) || /\b(?:can|tin|cans|tins|pack|jar|bag|pouch|x)$/i.test(head) ? all : head; })
+          .replace(/^(\d+(?:\.\d+)?)\s+(\d+(?:g|ml))\s+(can|tin)/i, '$1 x $2 $3').trim();
+        if (!line || /^extra /i.test(line) || /^(?:\d+\s*(?:ml|l)\s+)?(?:boiling |cold |hot |warm )?water$/i.test(line)) return;
         var m = line.match(/^(\d+(?:\.\d+)?(?:\/\d+)?)(?:\s*[–-]\s*(\d+(?:\.\d+)?))?\s*(kg|g|ml|litres?|l|tbsp|tsp)?\s+(.+)$/i);
         var qty = null, unit = '', name = line;
         if (m) {
@@ -1127,6 +1143,64 @@
       pantryCheck: Object.keys(pantry).slice(0, 30)
     };
   }
+
+
+  // ---------- rough cost of the shopping list ----------
+  // Rough UK discounter prices (Aldi/Lidl level, late 2026). Each row: [match, per-item £, pack size, pack £, pack unit].
+  // A count line ("3 onions") uses the per-item price; a weight line ("300g chicken thighs") buys whole packs.
+  var PRICES = [
+    [/stock cube|stock pot|stock/, 0.1, 0, 0], [/paste|sauce|mirin|vinegar|ketchup|mustard|honey|syrup|jam\b/, 1.2, 0, 0],
+    [/leaves|pods|seeds?\b|spice|powder|ground |cumin|paprika|cinnamon|turmeric|garam|oregano|chilli flakes|star anise|galangal|lemongrass/, 0.9, 0, 0],
+    [/chicken breast/, 1.25, 300, 2.7, 'g'], [/chicken thigh|thigh fillet/, 0.5, 500, 2.6, 'g'], [/chicken drumstick|chicken leg|wings/, 0.4, 1000, 2.5, 'g'],
+    [/whole chicken|poussin/, 4.2, 0, 0], [/chicken/, 1.25, 300, 2.7, 'g'], [/turkey/, 1.2, 500, 3.5, 'g'],
+    [/steak/, 3.5, 225, 3.5, 'g'], [/beef mince|minced beef|\bmince\b/, 0, 500, 3.5, 'g'], [/beef|brisket|short rib/, 0, 400, 4.2, 'g'],
+    [/lamb mince/, 0, 500, 4.6, 'g'], [/lamb (?:chop|cutlet)/, 1.3, 0, 0], [/lamb shank/, 3.5, 0, 0], [/lamb/, 0, 400, 5.2, 'g'],
+    [/pork mince/, 0, 500, 2.9, 'g'], [/pork chop/, 1.0, 0, 0], [/pork belly/, 0, 500, 4.0, 'g'], [/pork/, 0, 500, 3.6, 'g'],
+    [/sausage/, 0.32, 400, 1.9, 'g'], [/bacon|rasher/, 0.16, 300, 1.8, 'g'], [/chorizo/, 0, 200, 2.0, 'g'], [/pancetta|lardon/, 0, 200, 1.9, 'g'],
+    [/\bham\b|prosciutto|salami/, 0, 120, 1.3, 'g'], [/gammon/, 0, 750, 4.5, 'g'],
+    [/smoked salmon/, 0, 100, 1.9, 'g'], [/salmon/, 1.8, 240, 3.6, 'g'], [/\bcod\b|haddock|hake|pollock|basa|white fish|sea bass/, 1.9, 280, 3.8, 'g'],
+    [/mackerel|trout|sardine/, 1.5, 0, 0], [/tuna/, 0.8, 0, 0], [/prawn|shrimp|seafood mix/, 0, 150, 2.4, 'g'], [/mussel|clam|squid|scallop/, 0, 500, 3.5, 'g'],
+    [/\begg/, 0.25, 0, 0], [/milk/, 0, 1000, 1.15, 'ml'], [/double cream|single cream|\bcream\b/, 0, 300, 1.15, 'ml'], [/crème fraîche|creme fraiche|soured cream/, 0, 300, 1.0, 'ml'],
+    [/yogurt|yoghurt/, 0, 500, 0.95, 'g'], [/butter(?!nut| bean)/, 0, 250, 2.1, 'g'], [/parmesan|pecorino|grana/, 0, 100, 2.0, 'g'], [/mozzarella/, 0.65, 125, 0.65, 'g'],
+    [/feta/, 0, 200, 1.25, 'g'], [/halloumi/, 0, 225, 2.2, 'g'], [/paneer/, 0, 225, 2.5, 'g'], [/cheddar|cheese/, 0, 400, 3.1, 'g'], [/tofu|tempeh|seitan/, 0, 280, 1.8, 'g'],
+    [/sweet potato/, 0.45, 1000, 1.1, 'g'], [/potato/, 0.15, 2000, 1.5, 'g'], [/red onion/, 0.16, 0, 0], [/shallot/, 0.12, 0, 0], [/spring onion/, 0.06, 0, 0], [/onion/, 0.13, 0, 0],
+    [/garlic/, 0.06, 0, 0], [/ginger/, 0.3, 0, 0], [/carrot/, 0.08, 1000, 0.55, 'g'], [/pepper(?!corn)/, 0.5, 0, 0], [/courgette/, 0.45, 0, 0], [/aubergine/, 0.65, 0, 0],
+    [/leek/, 0.45, 0, 0], [/celery/, 0.08, 0, 0], [/lemon/, 0.3, 0, 0], [/lime/, 0.25, 0, 0], [/chilli/, 0.1, 0, 0], [/avocado/, 0.7, 0, 0], [/cucumber/, 0.55, 0, 0],
+    [/cherry tomato/, 0, 250, 0.9, 'g'], [/tomato(?!.*(?:tin|can|purée|puree|paste))/, 0.15, 0, 0], [/mushroom/, 0, 250, 0.95, 'g'], [/tenderstem|long-stem/, 0, 200, 1.25, 'g'],
+    [/broccoli/, 0.65, 0, 0], [/cauliflower/, 0.9, 0, 0], [/butternut|squash|pumpkin/, 1.0, 0, 0], [/cabbage/, 0.65, 0, 0], [/spinach/, 0, 240, 1.15, 'g'], [/kale/, 0, 200, 0.95, 'g'],
+    [/pak choi|bok choy/, 0.6, 0, 0], [/beansprout/, 0, 300, 0.65, 'g'], [/green bean|runner bean|mangetout|sugar snap|asparagus/, 0, 200, 1.0, 'g'], [/frozen pea|\bpeas\b|edamame/, 0, 900, 1.2, 'g'],
+    [/sweetcorn|corn/, 0.5, 0, 0], [/rocket|salad leaves|lettuce|watercress/, 0.8, 0, 0], [/coriander|parsley|basil|mint|dill|chives|tarragon|thyme|rosemary|sage|herb/, 0.7, 0, 0],
+    [/apple|pear/, 0.2, 0, 0], [/mango|pineapple|pomegranate/, 0.7, 0, 0], [/beetroot/, 0, 250, 0.7, 'g'], [/fennel|parsnip|swede|radish/, 0.4, 0, 0],
+    [/chopped tomatoes|plum tomatoes|passata/, 0.4, 500, 0.5, 'g'], [/coconut milk/, 0.9, 400, 0.9, 'ml'], [/chickpea|lentil|bean/, 0.5, 400, 0.5, 'g'],
+    [/basmati|rice(?! noodle)/, 0, 1000, 1.1, 'g'], [/risotto|arborio|orzo|pearl barley|spelt/, 0, 500, 1.2, 'g'], [/noodle/, 0, 300, 0.95, 'g'],
+    [/couscous|bulgur|quinoa/, 0, 500, 1.0, 'g'], [/gnocchi/, 0, 500, 1.0, 'g'], [/spaghetti|pasta|penne|fusilli|linguine|tagliatelle|rigatoni|farfalle|macaroni|lasagne|conchiglie/, 0, 500, 0.55, 'g'],
+    [/tortilla|wrap/, 0.12, 0, 0], [/pitta/, 0.1, 0, 0], [/naan/, 0.4, 0, 0], [/\broll|bun|baguette|ciabatta|bread|sourdough/, 0.3, 0, 0], [/pastry|filo/, 1.1, 0, 0],
+    [/breadcrumb|panko/, 0, 200, 0.9, 'g'], [/wine/, 0, 750, 4.0, 'ml'], [/stock/, 0.08, 0, 0], [/pesto|curry paste|harissa|gochujang|miso/, 1.2, 0, 0],
+    [/olive|caper|sun-?dried|jalapeño|gherkin|kimchi/, 1.1, 0, 0], [/nut|seed/, 0, 200, 1.5, 'g']
+  ];
+  var SHOP_FACTOR = { 'Aldi': 1, 'Lidl': 1, 'Farmfoods': 1, 'Home Bargains': 1, 'B&M': 1, 'Iceland': 1.05, 'Costco': 0.95, 'Asda': 1.1, 'Tesco': 1.12, "Sainsbury's": 1.16,
+    'Morrisons': 1.15, 'Ocado': 1.3, 'Co-op': 1.3, 'Spar': 1.35, 'Budgens': 1.35, 'Londis': 1.35, 'Waitrose': 1.4, 'M&S': 1.45, 'Booths': 1.45, 'Whole Foods': 1.6 };
+  function priceItem(text) {
+    var t = String(text).toLowerCase().replace(/½/g, '.5').replace(/¼/g, '.25'), row = null;
+    for (var i = 0; i < PRICES.length && !row; i++) if (PRICES[i][0].test(t)) row = PRICES[i];
+    var packs = t.match(/^(\d+(?:\.\d+)?)\s*x\s/), wt = t.match(/^(\d+(?:\.\d+)?)\s*(kg|g|ml|l|litres?)\b/), cnt = t.match(/^(\d+(?:\.\d+)?)\s+(?!x\s)/);
+    if (!row) return packs ? +packs[1] * 0.8 : 0.9;
+    if (/^[\d½¼¾.\s]+(?:tbsp|tsp)\b/.test(t)) return row[1] || row[3] || 0.9;
+    if (packs) return Math.max(1, Math.ceil(+packs[1] - 0.01)) * (row[1] || row[3] || 0.8);
+    if (wt) {
+      var q = +wt[1] * (/^(kg|l|litre)/.test(wt[2]) ? 1000 : 1);
+      if (row[2]) return Math.max(1, Math.ceil(q / row[2] - 0.1)) * row[3];
+      return Math.max(1, Math.ceil(q / 150 - 0.1)) * (row[1] || 1);
+    }
+    if (cnt) return row[1] ? Math.max(1, Math.ceil(+cnt[1] - 0.01)) * row[1] : (row[3] || 1);
+    return row[1] || row[3] || 0.9;
+  }
+  function listCost(p) {
+    var f = SHOP_FACTOR[p.shop] || 1.12, total = 0, each = {};
+    (p.shopping || []).forEach(function (g) { g.items.forEach(function (it) { var c = priceItem(it) * f; each[g.aisle + '|' + it] = c; total += c; }); });
+    return { total: total, each: each, portions: (p.meals || []).length * (p.portions || 2) };
+  }
+  function money(x) { return '£' + (x < 10 ? x.toFixed(2) : Math.round(x)); }
 
   // ---------- learning from ratings ----------
   var CUISINES = [['curry', /curry|korma|masala|tikka|keema|rogan|dal\b|chana|massaman|butter chicken/],
