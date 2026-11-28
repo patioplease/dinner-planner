@@ -152,6 +152,9 @@
   .backup { display: grid; gap: 10px; } .backup p { margin: 0; }
   .row-code { display: flex; gap: 8px; } .row-code input { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 14px; }
   .backup summary { cursor: pointer; color: var(--blue, #40BCF4); padding: 4px 0; }
+  .fill-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-basis: 100%; }
+  .small-go { width: auto; padding: 12px 18px; font-size: 16px; display: inline-flex; gap: 8px; align-items: center; }
+  .shoppick { background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 999px; padding: 10px 14px; font: inherit; }
   .listbtns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .listbtns p { flex-basis: 100%; margin: 0; }
   .online { display: grid; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; min-width: 0; } .online p { margin: 0; } .online .sec { border: 0; padding: 0; }
   .itemrow { display: flex; align-items: center; gap: 8px; } .itemrow label { flex: 1; min-width: 0; }
@@ -335,8 +338,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=37"></script>
-<script src="shim.js?v=37"></script>
+<script src="config.js?v=38"></script>
+<script src="shim.js?v=38"></script>
 <script>
 (function () {
   'use strict';
@@ -670,8 +673,25 @@
       try { navigator.clipboard.writeText(txt).then(function () { copyBtn.lastChild.textContent = 'Copied ' + n + ' items'; }, function () { copyBtn.lastChild.textContent = "Couldn't copy"; }); } catch (e) { copyBtn.lastChild.textContent = "Couldn't copy"; }
     } }, icon('check'), h('span', { text: 'Copy list' }));
     var shareBtn = navigator.share ? h('button', { type: 'button', class: 'pill', onclick: function () { navigator.share({ title: 'Shopping list', text: txt }).catch(function () {}); } }, icon('cart'), h('span', { text: 'Share list' })) : null;
-    return h('div', { class: 'listbtns' }, copyBtn, shareBtn,
-      h('p', { class: 'muted small', text: 'Copies the whole list, one item per line, ready to paste into a shop\'s app or a note.' }));
+    // Fill my basket: hands the list to Claude, who adds it to your online basket in your own signed-in browser. You check out.
+    var shopName = state.basketShop || lsGet('dinner-online') || (ONLINE.some(function (o) { return o[0] === (plan && plan.shop); }) ? plan.shop : 'Tesco');
+    var pick = h('select', { class: 'shoppick', 'aria-label': 'Online shop for your basket', onchange: function () { state.basketShop = pick.value; lsSet('dinner-online', pick.value); render(); } });
+    ONLINE.forEach(function (o) { pick.append(h('option', { value: o[0], text: o[0] })); }); pick.value = shopName;
+    var ask = 'Please fill my ' + shopName + ' online basket with this week\'s Dinnerboxd shopping list. Use the browser on my computer where I\'m signed in to ' + shopName + '. '
+      + 'For each item pick the closest match in a sensible size (own-brand is fine), add it to the basket, and tell me anything you couldn\'t find or swapped. Don\'t check out or pay; I\'ll do that.\n\nShopping list:\n'
+      + txt.split('\n').map(function (l) { return '- ' + l; }).join('\n');
+    var fillBtn = h('button', { type: 'button', class: 'go small-go', onclick: function () {
+      var url = 'https://claude.ai/new?q=' + encodeURIComponent(ask);
+      try { navigator.clipboard.writeText(ask).catch(function () {}); } catch (e) { /* ignore */ }
+      if (url.length < 7000) window.open(url, '_blank', 'noopener');
+      state.basketMsg = url.length < 7000 ? 'Opened Claude with your list. If it isn\'t filled in, paste it: it\'s copied.' : 'Copied the request. Paste it into a new Claude chat.';
+      render();
+    } }, icon('cart'), h('span', { text: 'Fill my basket' }));
+    return h('div', { class: 'listbtns' },
+      h('div', { class: 'fill-row' }, fillBtn, h('span', { class: 'muted small', text: 'at' }), pick),
+      state.basketMsg ? h('p', { class: 'note', text: state.basketMsg }) : null,
+      h('p', { class: 'muted small', text: 'Claude adds everything to your ' + shopName + ' basket using your computer\'s browser (switch it on and sign in to ' + shopName + ' first). You check the basket and pay.' }),
+      h('div', { class: 'listbtns' }, copyBtn, shareBtn));
   }
 
 
@@ -1113,7 +1133,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v37 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v38 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
