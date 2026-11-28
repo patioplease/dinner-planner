@@ -147,6 +147,9 @@
   /* rows */
   .rows { display: grid; }
   .tools { display: flex; gap: 10px; flex-wrap: wrap; }
+  .start-box { border-top: 1px solid var(--line); padding-top: 14px; }
+  .start-box .sec { border: 0; padding: 0; margin-bottom: 8px; }
+  .start-box.ask .cap { color: var(--tomato, #E6392E); }
   .swapmenu { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0 14px; }
   .dayrow { padding-top: 14px; }
   .daypick { background: transparent; color: var(--green); border: 0; font: inherit; font-weight: 700; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; padding: 0; cursor: pointer; }
@@ -302,8 +305,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=28"></script>
-<script src="shim.js?v=28"></script>
+<script src="config.js?v=29"></script>
+<script src="shim.js?v=29"></script>
 <script>
 (function () {
   'use strict';
@@ -692,7 +695,8 @@
         h('section', { class: 'card' },
           h('div', { class: 'card-head' }, h('span', { class: 'cap', text: 'Shopping at' }), h('span', { class: 'shop-now', text: state.shop })),
           scrollRow(shops, 'shops'),
-          h('div', { class: 'card-split' }, steppers, eatBox)),
+          h('div', { class: 'card-split' }, steppers, eatBox),
+          startRow()),
         h('div', null, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Fancy any favourites?' })), h('div', { style: 'height:10px' }), liked.length ? favs : h('p', { class: 'muted', text: 'Tap the heart on a recipe and it shows up here.' })),
         h('div', { class: 'cta' }, goBtn,
           h('div', { class: 'status-row' }, status, stop, state.undo ? h('button', { type: 'button', class: 'link', onclick: undoRemove }, 'Undo') : null),
@@ -710,6 +714,7 @@
     var tmr = order.filter(function (x) { return days[x.slug] === dayKey(1); })[0];
     var heads = [];
     if (tonight) heads.push(h('p', null, h('strong', { text: 'Tonight: ' }), h('a', { href: '#r-' + tonight.slug, text: tonight.name })));
+    else { var nxt = order.filter(function (x) { return (days[x.slug] || '') > today(); })[0]; if (nxt) heads.push(h('p', null, h('strong', { text: 'First up, ' + dayLabel(days[nxt.slug]).replace(/ \d+ \w+$/, '') + ': ' }), h('a', { href: '#r-' + nxt.slug, text: nxt.name }))); }
     var thaw = tmr && defrostHint(tmr);
     if (thaw) heads.push(h('p', { class: 'muted' }, document.createTextNode('Tomorrow is ' + tmr.name + '. ' + thaw)));
     var rows = h('div', { class: 'rows' });
@@ -722,7 +727,8 @@
       if (meta.stars) sub.append(starRow(meta.stars));
       if (meta.rating === 'like') sub.append(icon('heart', 'heart'));
       var sel = h('select', { class: 'daypick', 'aria-label': 'Day for ' + pm.name, onchange: function () { setDay(pm.slug, sel.value); } });
-      for (var di = 0; di < 8; di++) { var dk = dayKey(di); sel.append(h('option', { value: dk, text: dayLabel(dk) })); }
+      var selBase = plan.start && plan.start > today() ? plan.start : today();
+      for (var di = 0; di < 10; di++) { var dk = daysFrom(selBase, di); sel.append(h('option', { value: dk, text: dayLabel(dk) })); }
       if (days[pm.slug] && !Array.prototype.some.call(sel.options, function (o) { return o.value === days[pm.slug]; })) sel.prepend(h('option', { value: days[pm.slug], text: dayLabel(days[pm.slug]) }));
       sel.value = days[pm.slug] || '';
       rows.append(h('div', { class: 'dayrow' }, sel));
@@ -875,7 +881,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v28 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v29 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1446,6 +1452,32 @@
   }
 
   // ---------- swapping or removing one dinner ----------
+  // Which day the week's dinners start. Asked each time; your usual weekday is remembered and pre-picked.
+  function startChoice() {
+    if (state.startKey && state.startKey >= today()) return state.startKey;
+    var dow = profile && typeof profile.startDow === 'number' ? profile.startDow : null;
+    if (dow === null) return null;
+    for (var i = 0; i < 7; i++) { var k = dayKey(i); if (new Date(k + 'T12:00:00').getDay() === dow) return k; }
+    return null;
+  }
+  function startRow() {
+    var cur = startChoice(), row = h('div', { class: 'scroller', role: 'group', 'aria-label': 'Week starts' });
+    for (var i = 0; i < 8; i++) (function (k) {
+      row.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(cur === k), text: k === dayKey(0) ? 'Today' : k === dayKey(1) ? 'Tomorrow' : new Date(k + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }),
+        onclick: function () { state.startKey = k; state.needStart = false; saveProfile({ startDow: new Date(k + 'T12:00:00').getDay() }); if (/start day/.test(state.status || '')) { state.status = ''; state.statusErr = false; } render(); } }));
+    })(dayKey(i));
+    return h('div', { class: 'start-box' + (state.needStart ? ' ask' : ''), id: 'start-box' },
+      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'First dinner on' }), cur ? h('span', { class: 'muted small', text: dayLabelLong(cur) }) : h('span', { class: 'muted small', text: 'Pick a day' })),
+      scrollRow(row, 'start'));
+  }
+  function dayLabelLong(k) { return new Date(k + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); }
+  function needStart() {
+    if (startChoice()) { state.needStart = false; return false; }
+    state.needStart = true; state.status = 'Pick the start day first: which day is your first dinner?'; state.statusErr = true; render();
+    var b = document.getElementById('start-box'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return true;
+  }
+  function daysFrom(startKey, n) { var d = new Date(startKey + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function dayKey(off) { var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + off); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function dayLabel(k) {
     if (k === dayKey(0)) return 'Tonight';
@@ -1457,11 +1489,11 @@
     if (!plan) return {};
     var d = Object.assign({}, plan.days || {}), used = {}, changed = false;
     Object.keys(d).forEach(function (k) { used[d[k]] = 1; });
-    var start = new Date().getHours() >= 20 ? 1 : 0, off = start;
+    var base = plan.start || today(), off = 0;
     plan.meals.forEach(function (pm) {
       if (d[pm.slug]) return;
-      while (used[dayKey(off)]) off++;
-      d[pm.slug] = dayKey(off); used[d[pm.slug]] = 1; changed = true;
+      while (used[daysFrom(base, off)]) off++;
+      d[pm.slug] = daysFrom(base, off); used[d[pm.slug]] = 1; changed = true;
     });
     if (changed) { plan = Object.assign({}, plan, { days: d }); var p = plan; if (refs) queue(function () { return refs.plan.set(p); }); }
     return d;
@@ -1617,6 +1649,7 @@
 
   async function pickWeek() {
     if (!sample || state.busy) return;
+    if (needStart()) return;
     var keys = libraryKeys(), N = state.dinners;
     if (keys.length < N + 3) return generate();
     ctl = new AbortController();
@@ -1627,7 +1660,7 @@
       var strs = function (a) { return Array.isArray(a) ? a.map(String).filter(Boolean) : []; };
       var createdAt = new Date().toISOString();
       plan = {
-        createdAt: createdAt, shop: state.shop, portions: state.portions, listPending: true,
+        createdAt: createdAt, shop: state.shop, portions: state.portions, listPending: true, start: startChoice(),
         meals: picks.map(function (k) { var v = meals.get(k); return { name: v.name, slug: k, blurb: v.blurb || '', tags: (v.tags || []).slice(0, 3), cookEarly: v.cookEarly === true, time: v.time || '', ingredients: v.ingredients || [], steps: v.steps || [] }; }),
         shopping: [], pantryCheck: [], note: ''
       };
@@ -1689,6 +1722,7 @@
 
   async function generate() {
     if (!sample || state.busy) return;
+    if (needStart()) return;
     if (serverReady()) {
       var subP = pushSubscribe(); // asks for notification permission straight from the tap
       state.status = 'Sending to Claude...'; state.statusErr = false; setBusy(true);
@@ -1715,7 +1749,7 @@
         }
       }
       ctl = null;
-      await applyPlan(clean, { shop: state.shop, portions: state.portions }, false);
+      await applyPlan(clean, { shop: state.shop, portions: state.portions, start: startChoice() }, false);
     } catch (e) {
       var code = e && e.code;
       state.status = ERR[code] || 'Something went wrong planning the week. Tap the button to try again.'; state.statusErr = code !== 'cancelled';
@@ -1725,7 +1759,7 @@
   }
 
   async function startJob(attempt, sub) {
-    var ctx = { shop: state.shop, portions: state.portions, dinners: state.dinners };
+    var ctx = { shop: state.shop, portions: state.portions, dinners: state.dinners, start: startChoice() };
     var n = ctx.dinners;
     var res = await window.dinner.server.start(buildPrompt(), sub, {
       ok: { title: 'Your dinners are ready', body: n + ' new dinners for ' + ctx.shop + '. Tap to see your shopping list.', url: './#shop' },
@@ -1772,7 +1806,7 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden && jobGet()) pollJob(); });
 
   async function applyPlan(clean, ctx, fromServer) {
-    plan = Object.assign({ createdAt: new Date().toISOString(), shop: ctx.shop, portions: ctx.portions }, clean);
+    plan = Object.assign({ createdAt: new Date().toISOString(), shop: ctx.shop, portions: ctx.portions, start: ctx.start || startChoice() }, clean);
     state.favs.clear();
     var snapshot = plan;
     snapshot.meals.forEach(function (m) {
