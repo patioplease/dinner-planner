@@ -147,7 +147,8 @@
   /* rows */
   .rows { display: grid; }
   .tools { display: flex; gap: 10px; flex-wrap: wrap; }
-  .start-box { border-top: 1px solid var(--line); padding-top: 14px; }
+  .start-box { border-top: 1px solid var(--line); padding-top: 14px; min-width: 0; max-width: 100%; }
+  .card > * { min-width: 0; }
   .start-box .sec { border: 0; padding: 0; margin-bottom: 8px; }
   .start-box.ask .cap { color: var(--tomato, #E6392E); }
   .swapmenu { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0 14px; }
@@ -305,8 +306,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=29"></script>
-<script src="shim.js?v=29"></script>
+<script src="config.js?v=30"></script>
+<script src="shim.js?v=30"></script>
 <script>
 (function () {
   'use strict';
@@ -881,7 +882,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v29 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v30 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1504,7 +1505,9 @@
     render();
   }
   function defrostHint(pm) {
-    var m = meals.get(pm.slug) || pm, t = (m.ingredients || []).join(' ').toLowerCase(), hit = t.match(/chicken|turkey|beef|steak|mince|lamb|pork|sausage|salmon|cod|haddock|hake|fish fillet|prawn/);
+    var m = meals.get(pm.slug) || pm;
+    var t = (m.ingredients || []).filter(function (i) { return !/stock|sauce|gravy|paste|fat\b|dripping|seasoning/i.test(i); }).join(' ').toLowerCase();
+    var hit = t.match(/chicken|turkey|beef|steak|\bmince\b|lamb|pork|sausage|salmon|\bcod\b|haddock|hake|fish fillet|prawn/);
     if (!hit) return '';
     var what = { steak: 'steak', mince: 'mince', sausage: 'sausages', prawn: 'prawns', 'fish fillet': 'fish' }[hit[0]] || hit[0];
     return 'If the ' + what + ' is frozen, move it to the fridge tonight.';
