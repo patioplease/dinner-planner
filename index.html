@@ -258,6 +258,10 @@
 
   /* tab bar */
   .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--bar); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .bgpill { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(70px + env(safe-area-inset-bottom, 0px)); z-index: 21; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 8px; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 999px; padding: 9px 16px; font-size: 13px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.35); cursor: pointer; }
+  .bgpill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; animation: bgp 1.2s ease-in-out infinite; }
+  @keyframes bgp { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .bgpill .dot { animation: none; } }
   .nav .wrap { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .nav button { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 58px; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 11px; font-weight: 600; }
   .nav button .ico { font-size: 24px; }
@@ -269,8 +273,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=21"></script>
-<script src="shim.js?v=21"></script>
+<script src="config.js?v=22"></script>
+<script src="shim.js?v=22"></script>
 <script>
 (function () {
   'use strict';
@@ -728,7 +732,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v21 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v22 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -899,6 +903,10 @@
       : state.view === 'shop' ? shopView()
       : state.view === 'me' ? meView() : weekView();
     v.append(content);
+    if (state.busy && (state.detail || state.view !== 'week')) {
+      v.append(h('button', { type: 'button', class: 'bgpill', onclick: function () { state.detail = null; go('week'); } },
+        h('span', { class: 'dot' }), h('span', { id: 'bgstatus', text: state.status || 'Inventing your dinners...' })));
+    }
     renderNav();
     window.scrollTo(0, toTop ? 0 : y);
   }
@@ -907,7 +915,27 @@
   function setStatus(msg, isErr) {
     state.status = msg || ''; state.statusErr = !!isErr;
     var s = $('#status'); if (s) { s.textContent = state.status; s.classList.toggle('err', state.statusErr); }
+    var b = $('#bgstatus'); if (b && state.status) b.textContent = state.status;
   }
+  // ---------- 'ready' notification ----------
+  function askToNotify() {
+    try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(function () {}); } catch (e) { /* not supported */ }
+  }
+  function notifyReady(n, shop) {
+    try {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      var title = 'Your dinners are ready', opts = { body: n + ' new dinners for ' + shop + '. Tap to see your shopping list.', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'dinners-ready', data: { url: './#shop' } };
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(function (r) { return r.showNotification(title, opts); }).catch(function () {});
+      else new Notification(title, opts);
+    } catch (e) { /* notifications unavailable */ }
+  }
+  var pendingDeal = null;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden || !pendingDeal) return;
+    var slugs = pendingDeal; pendingDeal = null;
+    state.detail = null;
+    dealCards(slugs).then(function () { state.enterList = true; go('shop'); });
+  });
   function setBusy(b) { state.busy = b; render(); }
   function buildPrompt() {
     var N = state.dinners, P = state.portions, now = Date.now();
@@ -1361,8 +1389,9 @@
 
   async function generate() {
     if (!sample || state.busy) return;
+    askToNotify();
     ctl = new AbortController();
-    state.status = 'Thinking...'; state.statusErr = false; setBusy(true);
+    state.status = 'Inventing your dinners... you can keep using the app.'; state.statusErr = false; setBusy(true);
     var N = state.dinners;
     try {
       var clean = null;
@@ -1401,9 +1430,15 @@
       if (window.dinner && window.dinner.settings.getAutoPhotos()) setTimeout(function () { fillPhotos(false); }, 300);
       state.status = 'Done. ' + plan.meals.length + ' new dinners for ' + plan.shop + '. Your shopping list is ready.'; state.statusErr = false;
       setBusy(false);
-      await dealCards(snapshot.meals.map(function (m) { return m.slug; }));
-      state.enterList = true;
-      go('shop');
+      var slugs = snapshot.meals.map(function (m) { return m.slug; });
+      if (document.hidden) { pendingDeal = slugs; notifyReady(slugs.length, plan.shop); }
+      else {
+        if (state.view !== 'week' || state.detail) notifyReady(slugs.length, plan.shop);
+        state.detail = null;
+        await dealCards(slugs);
+        state.enterList = true;
+        go('shop');
+      }
     } catch (e) {
       var code = e && e.code;
       state.status = ERR[code] || 'Something went wrong planning the week. Tap the button to try again.'; state.statusErr = code !== 'cancelled';

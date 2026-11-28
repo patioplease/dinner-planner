@@ -1,6 +1,6 @@
 // Offline support. App files are network-first (so updates show up straight away), photos are cache-first.
 // Bump CACHE on every release.
-var CACHE = 'dinner-v21';
+var CACHE = 'dinner-v22';
 var SHELL = ['./', 'index.html', 'shim.js', 'config.js', 'seed.json', 'library.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {
@@ -25,5 +25,15 @@ self.addEventListener('fetch', function (e) {
   }
   e.respondWith(caches.match(req).then(function (hit) {
     return hit || fetch(req).then(function (r) { if (r && r.ok) { var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); }); } return r; });
+  }));
+});
+
+// Tapping 'Your dinners are ready' opens the app on the shopping list.
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var url = new URL((e.notification.data && e.notification.data.url) || './#shop', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) { if ('focus' in list[i]) { list[i].navigate ? list[i].focus() : list[i].focus(); return; } }
+    return self.clients.openWindow(url);
   }));
 });
