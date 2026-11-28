@@ -341,8 +341,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=44"></script>
-<script src="shim.js?v=44"></script>
+<script src="config.js?v=45"></script>
+<script src="shim.js?v=45"></script>
 <script>
 (function () {
   'use strict';
@@ -1147,7 +1147,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v44 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v45 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1176,8 +1176,8 @@
         var t = tasteSummary();
         var box = h('div', null, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Learned from your ratings' }), h('span', { class: 'muted small', text: t.rated + (t.rated === 1 ? ' dish rated' : ' dishes rated') })));
         if (!t.likes.length && !t.dislikes.length) { box.append(h('p', { class: 'muted', style: 'margin-top:8px', text: 'Rate a few dinners (stars, Love it, Not again, Cooked) and the planner starts leaning towards what you enjoy.' })); return box; }
-        if (t.likes.length) box.append(h('p', { class: 'muted small', style: 'margin-top:10px', text: 'More of' }), h('div', { class: 'tags' }, t.likes.map(function (x) { return h('span', { class: 'tag good', text: x }); })));
-        if (t.dislikeItems.length) box.append(h('p', { class: 'muted small', style: 'margin-top:10px', text: 'Less of (tap \u2715 to stop avoiding it)' }), h('div', { class: 'tags' }, t.dislikeItems.map(function (x) {
+        if (t.likes.length) box.append(h('p', { class: 'muted small', style: 'margin-top:10px', text: 'Probably more of' }), h('div', { class: 'tags' }, t.likes.map(function (x) { return h('span', { class: 'tag good', text: x }); })));
+        if (t.dislikeItems.length) box.append(h('p', { class: 'muted small', style: 'margin-top:10px', text: 'Maybe less of (a guess from what you didn\u2019t enjoy, tap \u2715 if it\u2019s wrong)' }), h('div', { class: 'tags' }, t.dislikeItems.map(function (x) {
           return h('button', { type: 'button', class: 'tag bad tagx', 'aria-label': 'Stop avoiding ' + x.label, onclick: function () {
             var tw = tasteModel().w, same = Object.keys(tw).filter(function (k) { return tw[k] < 0 && featLabel(k) === x.label; }); var ig = ((profile && profile.tasteIgnore) || []).concat(same.length ? same : [x.key]); saveProfile({ tasteIgnore: ig }); tasteCache = null; render();
           } }, h('span', { text: x.label }), icon('close'));
@@ -1622,8 +1622,9 @@
     ['burgers and wraps', /burger|wrap|roll|pitta/]];
   var INGREDIENTS = ['salmon', 'cod', 'prawn', 'mackerel', 'tuna', 'chicken', 'turkey', 'beef', 'lamb', 'pork', 'sausage', 'bacon', 'chorizo',
     'mushroom', 'chickpea', 'lentil', 'bean', 'sweet potato', 'aubergine', 'courgette', 'spinach', 'kale', 'broccoli', 'pepper', 'cauliflower',
-    'feta', 'halloumi', 'mozzarella', 'cheddar', 'parmesan', 'coconut', 'peanut', 'olive', 'caper', 'coriander', 'chilli', 'ginger', 'egg', 'avocado', 'mango', 'pineapple', 'noodle', 'rice', 'pasta', 'couscous', 'quinoa'];
-  var PLURAL_OK = /^(rice|pasta|couscous|quinoa|chilli|ginger|coriander|spinach|kale|broccoli|feta|halloumi|mozzarella|cheddar|parmesan|coconut|salmon|cod|tuna|chicken|turkey|beef|lamb|pork|bacon|chorizo|mackerel|cauliflower|sweet potato|mango|pineapple)$/;
+    'feta', 'halloumi', 'mozzarella', 'cheddar', 'parmesan', 'coconut', 'peanut', 'olive', 'caper', 'coriander', 'chilli', 'ginger', 'egg', 'avocado', 'mango', 'pineapple', 'noodle', 'rice', 'pasta', 'couscous', 'quinoa',
+    'tofu', 'paneer', 'tempeh', 'seitan', 'anchovy', 'squid', 'mussel', 'crab', 'duck', 'venison', 'liver', 'black pudding', 'blue cheese', 'goat\'s cheese', 'ricotta', 'beetroot', 'fennel', 'celeriac', 'parsnip', 'squash', 'pea', 'sweetcorn', 'kimchi', 'miso', 'fish sauce', 'tahini', 'harissa', 'gochujang', 'coconut milk', 'cream', 'mint', 'dill', 'tarragon', 'raisin', 'apricot', 'cranberry', 'walnut', 'pine nut'];
+  var PLURAL_OK = /^(tofu|paneer|tempeh|seitan|squid|crab|duck|venison|liver|black pudding|blue cheese|goat's cheese|ricotta|beetroot|fennel|celeriac|squash|sweetcorn|kimchi|miso|fish sauce|tahini|harissa|gochujang|coconut milk|cream|mint|dill|tarragon|rice|pasta|couscous|quinoa|chilli|ginger|coriander|spinach|kale|broccoli|feta|halloumi|mozzarella|cheddar|parmesan|coconut|salmon|cod|tuna|chicken|turkey|beef|lamb|pork|bacon|chorizo|mackerel|cauliflower|sweet potato|mango|pineapple)$/;
   function stylesOf(m) { var n = String(m.name || '').toLowerCase(); return CUISINES.filter(function (c) { return c[1].test(n); }).map(function (c) { return c[0]; }); }
   function featuresOf(m) {
     var name = String(m.name || '').toLowerCase(), all = (name + ' ' + (m.ingredients || []).join(' ')).toLowerCase(), f = {};
@@ -1642,19 +1643,46 @@
     return any ? s : null;
   }
   var tasteCache = null; borrowCache = {};
+  // Learning from ratings, softly:
+  //  - each rated dish's feeling is shared out over its features, with more of the blame (or credit) going to the
+  //    unusual ones (tofu, anchovies) than to common ones (rice, onion, "curry"), so a disliked tofu curry mostly
+  //    points at tofu, not at curries;
+  //  - a feature's score is shrunk towards zero until several dishes agree, and liked dishes with the same feature
+  //    cancel out disliked ones.
+  var dfCache = null;
+  function featureRarity() {
+    if (dfCache && dfCache.n === meals.size) return dfCache;
+    var df = {}, n = 0;
+    meals.forEach(function (m) { if (!m) return; n++; Object.keys(featuresOf(m)).forEach(function (k) { df[k] = (df[k] || 0) + 1; }); });
+    dfCache = { df: df, n: Math.max(1, n) };
+    return dfCache;
+  }
   function tasteModel() {
     if (tasteCache) return tasteCache;
-    var w = {}, rated = 0;
+    var r = featureRarity(), w = {}, pos = {}, neg = {}, rated = 0;
     meals.forEach(function (m) {
       if (!m) return;
       var sig = signalOf(m); if (sig === null) return;
       rated++;
-      var f = featuresOf(m), keys = Object.keys(f), norm = Math.sqrt(keys.length || 1);
-      keys.forEach(function (k) { w[k] = (w[k] || 0) + sig * f[k] / norm; });
+      var f = featuresOf(m), keys = Object.keys(f), share = {}, tot = 0;
+      keys.forEach(function (k) {
+        var idf = Math.log((r.n + 1) / ((r.df[k] || 0) + 1)) + 0.2;           // rare features carry more weight
+        if (/^style:|^protein:|^tag:/.test(k)) idf *= 0.6;                     // broad categories are weaker evidence
+        share[k] = idf * f[k]; tot += share[k];
+      });
+      keys.forEach(function (k) {
+        var part = sig * (share[k] / (tot || 1)) * 2.5;
+        w[k] = (w[k] || 0) + part;
+        if (sig > 0) pos[k] = (pos[k] || 0) + 1; else if (sig < 0) neg[k] = (neg[k] || 0) + 1;
+      });
+    });
+    Object.keys(w).forEach(function (k) {
+      var n = (pos[k] || 0) + (neg[k] || 0);
+      w[k] = w[k] * n / (n + 2);                                               // shrink until there's more than one dish
     });
     // "Less of" things you've removed in the Me tab stop counting against dishes.
     ((profile && profile.tasteIgnore) || []).forEach(function (k) { if (w[k] < 0) delete w[k]; });
-    tasteCache = { w: w, rated: rated };
+    tasteCache = { w: w, rated: rated, pos: pos, neg: neg };
     return tasteCache;
   }
   function affinity(m) {
@@ -1670,7 +1698,10 @@
     return v;
   }
   function tasteSummary() {
-    var t = tasteModel(), keys = Object.keys(t.w).filter(function (k) { return Math.abs(t.w[k]) >= 1.2; });
+    var t = tasteModel(), keys = Object.keys(t.w).filter(function (k) {
+      if (t.w[k] < 0) return t.w[k] <= -0.8 && (t.neg[k] || 0) >= 2 && (t.pos[k] || 0) < (t.neg[k] || 0);
+      return t.w[k] >= 0.8 && (t.pos[k] || 0) >= 2;
+    });
     var likes = keys.filter(function (k) { return t.w[k] > 0; }).sort(function (a, b) { return t.w[b] - t.w[a]; }).slice(0, 8).map(featLabel);
     var badKeys = keys.filter(function (k) { return t.w[k] < 0; }).sort(function (a, b) { return t.w[a] - t.w[b]; }).slice(0, 6);
     function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
