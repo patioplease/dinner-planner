@@ -146,6 +146,19 @@
 
   /* rows */
   .rows { display: grid; }
+  .deal { position: fixed; inset: 0; z-index: 50; background: rgba(10, 12, 15, .72); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); opacity: 0; overflow: hidden; pointer-events: none; }
+  .deal-title { position: absolute; left: 0; right: 0; top: 22vh; text-align: center; font: 700 24px var(--serif); color: #fff; opacity: 0; }
+  .deal-card { position: absolute; left: 0; top: 0; opacity: 0; will-change: transform; filter: drop-shadow(0 10px 18px rgba(0,0,0,.5)); }
+  .deal-card .poster { border-radius: 6px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  .enter > *, .enter .aisle label { animation: rise .42s cubic-bezier(.2,.8,.3,1) both; }
+  .enter > *:nth-child(2) { animation-delay: .05s; } .enter > *:nth-child(3) { animation-delay: .1s; } .enter > *:nth-child(4) { animation-delay: .15s; }
+  .enter > *:nth-child(5) { animation-delay: .2s; } .enter > *:nth-child(n+6) { animation-delay: .25s; }
+  .enter .aisle label:nth-of-type(1) { animation-delay: .3s; } .enter .aisle label:nth-of-type(2) { animation-delay: .34s; } .enter .aisle label:nth-of-type(3) { animation-delay: .38s; }
+  .enter .aisle label:nth-of-type(4) { animation-delay: .42s; } .enter .aisle label:nth-of-type(n+5) { animation-delay: .46s; }
+  .enter .favs .pbtn { animation: rise .5s cubic-bezier(.2,.8,.3,1) both; }
+  .enter .favs .pbtn:nth-child(2) { animation-delay: .06s; } .enter .favs .pbtn:nth-child(3) { animation-delay: .12s; } .enter .favs .pbtn:nth-child(4) { animation-delay: .18s; } .enter .favs .pbtn:nth-child(n+5) { animation-delay: .24s; }
+  .go:active { transform: scale(.97); } .go { transition: transform .12s; }
   .row-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); }
   .row-wrap .row { border-bottom: 0; grid-template-columns: 64px minmax(0, 1fr); }
   .row-acts { display: grid; gap: 8px; }
@@ -254,8 +267,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=16"></script>
-<script src="shim.js?v=16"></script>
+<script src="config.js?v=17"></script>
+<script src="shim.js?v=17"></script>
 <script>
 (function () {
   'use strict';
@@ -638,7 +651,8 @@
   }
 
   function shopView() {
-    var wrap = h('div', { class: 'stack' });
+    var wrap = h('div', { class: 'stack' + (state.enterList ? ' enter' : '') });
+    if (state.enterList) setTimeout(function () { state.enterList = false; }, 50);
     if (!plan) {
       wrap.append(h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Shopping list' })),
         h('div', { class: 'empty' }, h('h2', { text: 'No list yet' }), h('p', { text: 'Pick your shop on the Plan tab and tap the green button. Your list appears here straight away.' }),
@@ -697,7 +711,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v16 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v17 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1116,6 +1130,50 @@
     return { likes: uniq(likes).slice(0, 7), dislikes: uniq(dislikes).slice(0, 5), rated: t.rated };
   }
 
+  // ---------- the "dealing" animation ----------
+  // The week's posters are dealt into a fan, then swoop into the Shopping basket in the tab bar.
+  function dealCards(picks) {
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce || !Element.prototype.animate || !picks.length) return Promise.resolve();
+    var layer = h('div', { class: 'deal', 'aria-hidden': 'true' });
+    var title = h('p', { class: 'deal-title', text: 'Your week is ready' });
+    layer.append(title);
+    document.body.append(layer);
+    var n = picks.length, vw = window.innerWidth, vh = window.innerHeight;
+    var cardW = Math.min(110, vw / 3.6), spread = Math.min(vw * 0.62, 340);
+    var basket = document.querySelector('#nav [data-view="shop"]'), br = basket ? basket.getBoundingClientRect() : { left: vw / 2, top: vh, width: 0, height: 0 };
+    var bx = br.left + br.width / 2, by = br.top + br.height / 2;
+    var cards = picks.map(function (k, i) {
+      var m = Object.assign({}, meals.get(k) || {}, { slug: k });
+      var c = h('div', { class: 'deal-card' }, poster(m));
+      c.style.width = cardW + 'px';
+      layer.append(c);
+      return c;
+    });
+    layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, fill: 'forwards' });
+    title.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: 150, fill: 'forwards' });
+    var cx = vw / 2, cy = vh * 0.46;
+    var flights = cards.map(function (c, i) {
+      var t = n === 1 ? 0 : i / (n - 1) - 0.5;
+      var x = cx + t * spread - cardW / 2, y = cy - cardW * 0.75 + Math.abs(t) * 26, rot = t * 22;
+      var deal = c.animate([
+        { transform: 'translate(' + (cx - cardW / 2) + 'px,' + (vh + 40) + 'px) rotate(0deg) scale(.8)', opacity: 0 },
+        { transform: 'translate(' + x + 'px,' + y + 'px) rotate(' + rot + 'deg) scale(1)', opacity: 1, offset: .7 },
+        { transform: 'translate(' + x + 'px,' + (y - 6) + 'px) rotate(' + rot + 'deg) scale(1.02)', opacity: 1 }
+      ], { duration: 520, delay: 90 * i, easing: 'cubic-bezier(.2,.9,.3,1.2)', fill: 'forwards' });
+      return deal.finished.then(function () {
+        return c.animate([
+          { transform: 'translate(' + x + 'px,' + (y - 6) + 'px) rotate(' + rot + 'deg) scale(1.02)', opacity: 1 },
+          { transform: 'translate(' + (bx - cardW / 2) + 'px,' + (by - cardW * 0.75) + 'px) rotate(' + (rot * 3) + 'deg) scale(.12)', opacity: .2 }
+        ], { duration: 420, delay: 380 + 60 * i, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' }).finished;
+      });
+    });
+    return Promise.all(flights).then(function () {
+      if (basket) basket.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35) rotate(-8deg)' }, { transform: 'scale(.92) rotate(4deg)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
+      return layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).finished;
+    }).catch(function () { /* animation interrupted */ }).then(function () { layer.remove(); });
+  }
+
   // ---------- swapping or removing one dinner ----------
   function rebuildList() {
     var picks = plan.meals.map(function (x) { return x.slug; });
@@ -1246,6 +1304,8 @@
       // The dinners are ready: show them now and write the shopping list in the background.
       state.status = plan.meals.length + ' dinners for ' + plan.shop + '. Your shopping list is ready.'; state.statusErr = false;
       ctl = null; setBusy(false);
+      await dealCards(picks);
+      state.enterList = true;
       go('shop');
       try {
         var list = await sample.json(shopPrompt(picks), { cache: false });
