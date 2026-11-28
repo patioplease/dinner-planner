@@ -338,8 +338,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=38"></script>
-<script src="shim.js?v=38"></script>
+<script src="config.js?v=39"></script>
+<script src="shim.js?v=39"></script>
 <script>
 (function () {
   'use strict';
@@ -678,7 +678,7 @@
     var pick = h('select', { class: 'shoppick', 'aria-label': 'Online shop for your basket', onchange: function () { state.basketShop = pick.value; lsSet('dinner-online', pick.value); render(); } });
     ONLINE.forEach(function (o) { pick.append(h('option', { value: o[0], text: o[0] })); }); pick.value = shopName;
     var ask = 'Please fill my ' + shopName + ' online basket with this week\'s Dinnerboxd shopping list. Use the browser on my computer where I\'m signed in to ' + shopName + '. '
-      + 'For each item pick the closest match in a sensible size (own-brand is fine), add it to the basket, and tell me anything you couldn\'t find or swapped. Don\'t check out or pay; I\'ll do that.\n\nShopping list:\n'
+      + 'For each item pick the closest match in a sensible size (own-brand is fine), add it to the basket, and tell me anything you couldn\'t find or swapped. Never buy pre-grated cheese: always a block, I\'ll grate it myself. Don\'t check out or pay; I\'ll do that.\n\nShopping list:\n'
       + txt.split('\n').map(function (l) { return '- ' + l; }).join('\n');
     var fillBtn = h('button', { type: 'button', class: 'go small-go', onclick: function () {
       var url = 'https://claude.ai/new?q=' + encodeURIComponent(ask);
@@ -1133,7 +1133,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v38 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v39 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
