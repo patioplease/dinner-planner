@@ -1,0 +1,4 @@
+ok 320 fail 3
+real-chicken-gyros.jpg 502 Server Error: Bad Gateway for url: https://images.production.immediate.co.uk
+real-honey-chicken.jpg 502 Server Error: Bad Gateway for url: https://images.production.immediate.co.uk
+real-stargazy-pie.jpg 502 Server Error: Bad Gateway for url: https://images.production.immediate.co.uk
