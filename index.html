@@ -99,6 +99,7 @@
   .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
   .stack > * { min-width: 0; }
   .sec { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  #cook-week { scroll-margin-top: calc(76px + env(safe-area-inset-top, 0px)); }
   .cap { font: 600 11px var(--text); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
   .sec .more { font-size: 13px; color: var(--blue); }
   .muted { color: var(--muted); }
@@ -342,8 +343,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=48"></script>
-<script src="shim.js?v=48"></script>
+<script src="config.js?v=49"></script>
+<script src="shim.js?v=49"></script>
 <script>
 (function () {
   'use strict';
@@ -1116,7 +1117,7 @@
       }
     });
     wrap.append(h('div', null,
-      h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Cook this week' }), h('button', { type: 'button', class: 'pill', onclick: function () { go('shop'); } }, icon('cart'), h('span', { text: 'Shopping list' }))),
+      h('div', { class: 'sec', id: 'cook-week' }, h('span', { class: 'cap', text: 'Cook this week' }), h('button', { type: 'button', class: 'pill', onclick: function () { go('shop'); } }, icon('cart'), h('span', { text: 'Shopping list' }))),
       rows,
       plan.note ? h('p', { class: 'note', style: 'margin-top:12px', text: plan.note }) : null));
     return wrap;
@@ -1308,7 +1309,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v48 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v49 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1521,7 +1522,7 @@
   function notifyReady(n, shop) {
     try {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
-      var title = 'Your dinners are ready', opts = { body: n + ' new dinners for ' + shop + '. Tap to see your shopping list.', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'dinners-ready', data: { url: './#shop' } };
+      var title = 'Your dinners are ready', opts = { body: n + ' new dinners for ' + shop + '. Tap to see your week.', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'dinners-ready', data: { url: './#week' } };
       if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(function (r) { return r.showNotification(title, opts); }).catch(function () {});
       else new Notification(title, opts);
     } catch (e) { /* notifications unavailable */ }
@@ -1531,7 +1532,7 @@
     if (document.hidden || !pendingDeal) return;
     var slugs = pendingDeal; pendingDeal = null;
     state.detail = null;
-    dealCards(slugs).then(function () { state.enterList = true; go('shop'); });
+    dealCards(slugs).then(function () { go('week'); setTimeout(function () { var s = document.getElementById('cook-week'); if (s) s.scrollIntoView({ block: 'start' }); }, 300); });
   });
   function setBusy(b) { state.busy = b; render(); }
   function buildPrompt() {
@@ -2176,8 +2177,7 @@
       state.status = plan.meals.length + ' dinners for ' + plan.shop + '. Your shopping list is ready.'; state.statusErr = false;
       ctl = null; setBusy(false);
       await dealCards(picks);
-      state.enterList = true;
-      go('shop');
+      go('week'); setTimeout(function () { var s = document.getElementById('cook-week'); if (s) s.scrollIntoView({ block: 'start' }); }, 300);
       try {
         var list = await sample.json(shopPrompt(picks), { cache: false });
         var ticked = []; try { ticked = JSON.parse(lsGet('dp-checked-' + createdAt) || '[]'); } catch (e3) { /* ignore */ }
@@ -2260,7 +2260,7 @@
     var ctx = { shop: state.shop, portions: state.portions, dinners: state.dinners, start: startChoice() };
     var n = ctx.dinners;
     var res = await window.dinner.server.start(buildPrompt(), sub, {
-      ok: { title: 'Your dinners are ready', body: n + ' new dinners for ' + ctx.shop + '. Tap to see your shopping list.', url: './#shop' },
+      ok: { title: 'Your dinners are ready', body: n + ' new dinners for ' + ctx.shop + '. Tap to see your week.', url: './#week' },
       fail: { title: "Dinnerboxd couldn't invent dinners", body: 'Open the app to try again.', url: './#week' }
     });
     jobSet({ id: res.id, ctx: ctx, attempt: attempt, sub: sub, started: Date.now() });
@@ -2333,8 +2333,7 @@
       if (!fromServer && (state.view !== 'week' || state.detail)) notifyReady(slugs.length, plan.shop);
       state.detail = null;
       await dealCards(slugs);
-      state.enterList = true;
-      go('shop');
+      go('week'); setTimeout(function () { var s = document.getElementById('cook-week'); if (s) s.scrollIntoView({ block: 'start' }); }, 300);
     }
   }
 
