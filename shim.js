@@ -120,7 +120,7 @@
 
   // The recipe library ships with the app. New recipes are added once per library version;
   // ratings, history and your own photos are never touched.
-  var LIB_VERSION = 5;
+  var LIB_VERSION = 6;
   async function mergeLibrary() {
     try {
       if ((lsGet('libv') || 0) >= LIB_VERSION) return;
