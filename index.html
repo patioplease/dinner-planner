@@ -22,8 +22,9 @@
     --line: #2C3540;
     --fg: #E6EDF3;
     --muted: #8D9BAA;
-    --green: #00E054;
-    --on-green: #07140B;
+    --green: #F7931E;
+    --on-green: #1A0D00;
+    --love: #FF5A4E;
     --orange: #FF8000;
     --blue: #40BCF4;
     --danger: #FF6B5A;
@@ -35,13 +36,13 @@
   @media (prefers-color-scheme: light) {
     :root:not([data-theme="dark"]) {
       --bg: #F3F5F7; --bar: #FFFFFF; --card: #FFFFFF; --line: #D8DFE6; --fg: #14181C; --muted: #5A6A7A;
-      --green: #0B8F3E; --on-green: #FFFFFF; --orange: #D45F00; --blue: #0E7FB0; --danger: #C23B2C; --focus: #1B6FD1;
+      --green: #C46200; --on-green: #FFFFFF; --love: #C8302A; --orange: #D45F00; --blue: #0E7FB0; --danger: #C23B2C; --focus: #1B6FD1;
       color-scheme: light;
     }
   }
   :root[data-theme="light"] {
     --bg: #F3F5F7; --bar: #FFFFFF; --card: #FFFFFF; --line: #D8DFE6; --fg: #14181C; --muted: #5A6A7A;
-    --green: #0B8F3E; --on-green: #FFFFFF; --orange: #D45F00; --blue: #0E7FB0; --danger: #C23B2C; --focus: #1B6FD1;
+    --green: #C46200; --on-green: #FFFFFF; --love: #C8302A; --orange: #D45F00; --blue: #0E7FB0; --danger: #C23B2C; --focus: #1B6FD1;
     color-scheme: light;
   }
   * { box-sizing: border-box; }
@@ -117,7 +118,7 @@
   .ico { display: inline-block; width: 1em; height: 1em; line-height: 0; flex: none; }
   .ico svg { width: 100%; height: 100%; display: block; }
   .stars { display: inline-flex; color: var(--green); font-size: 12px; gap: 1px; }
-  .heart { color: var(--orange); font-size: 13px; }
+  .heart { color: var(--love); font-size: 13px; }
   .eye { color: var(--green); font-size: 13px; }
 
   /* controls */
@@ -136,7 +137,7 @@
   .fav[aria-pressed="true"] .poster { outline-color: var(--green); }
   .fav .tick { display: none; position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 50%; background: var(--green); color: var(--on-green); font-size: 14px; place-items: center; }
   .fav[aria-pressed="true"] .tick { display: grid; }
-  .go { width: 100%; min-height: 56px; border: 0; border-radius: 10px; background: var(--green); color: var(--on-green); font: 700 16px var(--text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 6px 18px rgba(0, 224, 84, .18); }
+  .go { width: 100%; min-height: 56px; border: 0; border-radius: 10px; background: var(--green); color: var(--on-green); font: 700 16px var(--text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 6px 18px rgba(247, 147, 30, .22); }
   .go .ico { font-size: 20px; }
   .go:disabled { opacity: 0.5; cursor: progress; }
   .status-row { display: flex; align-items: center; gap: 12px; min-height: 22px; flex-wrap: wrap; }
@@ -235,7 +236,7 @@
   .iconbtn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--muted); display: grid; place-items: center; cursor: pointer; padding: 0; }
   .iconbtn .ico { font-size: 20px; }
   .iconbtn:hover { color: var(--fg); }
-  .tag.good { background: rgba(0, 224, 84, .16); color: var(--green); }
+  .tag.good { background: rgba(247, 147, 30, .16); color: var(--green); }
   .tag.bad { background: rgba(255, 107, 90, .16); color: var(--danger); }
   .row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 20px; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); width: 100%; background: none; border-left: 0; border-right: 0; border-top: 0; text-align: left; cursor: pointer; }
   .row h3 { font: 600 19px/1.2 var(--serif); }
@@ -268,7 +269,7 @@
   .act:first-child { border-left: 0; }
   .act .ico { font-size: 26px; }
   .act[aria-pressed="true"].cook { color: var(--green); }
-  .act[aria-pressed="true"].love { color: var(--orange); }
+  .act[aria-pressed="true"].love { color: var(--love); }
   .act[aria-pressed="true"].nope { color: var(--danger); }
   .rate-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--bar); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; flex-wrap: wrap; }
   .starrate { display: flex; }
@@ -341,8 +342,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=47"></script>
-<script src="shim.js?v=47"></script>
+<script src="config.js?v=48"></script>
+<script src="shim.js?v=48"></script>
 <script>
 (function () {
   'use strict';
@@ -1074,7 +1075,7 @@
 
     if (!plan) {
       wrap.append(h('div', { class: 'empty' }, h('h2', { text: 'No plan yet' }),
-        h('p', { text: 'Pick a shop and tap the green button. You get the dinners, every recipe and one shopping list.' })));
+        h('p', { text: 'Pick a shop and tap the orange button. You get the dinners, every recipe and one shopping list.' })));
       return wrap;
     }
     var days = planDays();
@@ -1223,7 +1224,7 @@
     if (state.enterList) setTimeout(function () { state.enterList = false; }, 50);
     if (!plan) {
       wrap.append(h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Shopping list' })),
-        h('div', { class: 'empty' }, h('h2', { text: 'No list yet' }), h('p', { text: 'Pick your shop on the Plan tab and tap the green button. Your list appears here straight away.' }),
+        h('div', { class: 'empty' }, h('h2', { text: 'No list yet' }), h('p', { text: 'Pick your shop on the Plan tab and tap the orange button. Your list appears here straight away.' }),
           h('button', { type: 'button', class: 'go', onclick: function () { go('week'); } }, 'Plan my week')));
       return wrap;
     }
@@ -1307,7 +1308,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v47 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v48 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
