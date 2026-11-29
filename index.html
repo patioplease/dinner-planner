@@ -117,7 +117,7 @@
   .pbtn { display: block; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; min-width: 0; }
   .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
   @media (min-width: 560px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-  .pmeta { display: flex; align-items: center; gap: 6px; min-height: 22px; padding-top: 6px; }
+  .pmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-height: 22px; padding-top: 6px; min-width: 0; overflow: hidden; }
   .ico { display: inline-block; width: 1em; height: 1em; line-height: 0; flex: none; }
   .ico svg { width: 100%; height: 100%; display: block; }
   .stars { display: inline-flex; color: var(--green); font-size: 12px; gap: 1px; }
@@ -183,7 +183,7 @@
   .hot { display: grid; gap: 6px; justify-items: start; }
   .tagx { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font: inherit; }
   .tagx .ico svg { width: 14px; height: 14px; }
-  .daylbl { font-weight: 600; color: var(--green); letter-spacing: .04em; }
+  .daylbl { font-weight: 600; color: var(--green); letter-spacing: .04em; flex-basis: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cookthis { margin-top: 6px; }
   .feed li { display: grid; gap: 4px; }
   .cookmode { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; grid-template-rows: auto auto 1fr auto auto; padding: calc(env(safe-area-inset-top, 0px) + 12px) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(16px, env(safe-area-inset-left, 0px)); gap: 12px; }
@@ -393,8 +393,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=51"></script>
-<script src="shim.js?v=51"></script>
+<script src="config.js?v=52"></script>
+<script src="shim.js?v=52"></script>
 <script>
 (function () {
   'use strict';
@@ -1363,7 +1363,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v51 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v52 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
