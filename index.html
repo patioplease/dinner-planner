@@ -341,8 +341,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=46"></script>
-<script src="shim.js?v=46"></script>
+<script src="config.js?v=47"></script>
+<script src="shim.js?v=47"></script>
 <script>
 (function () {
   'use strict';
@@ -448,6 +448,7 @@
     right: 'M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
     speaker: 'M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z',
     check: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
+    share: 'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z',
     camera: 'M12 15.2c1.77 0 3.2-1.43 3.2-3.2S13.77 8.8 12 8.8 8.8 10.23 8.8 12s1.43 3.2 3.2 3.2zM9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9z'
   };
   function icon(name, cls) {
@@ -545,7 +546,7 @@
       var n = fracNum(q); if (!n) return m; var g = /lb/i.test(u) ? n * 454 : n * 28; return pre + round5(g, g > 100 ? 25 : 5) + 'g';
     });
     // US words and doubled units.
-    s = s.replace(/\s*\((?:ground|minced) (?:beef|pork|turkey|chicken|lamb)\)/gi, '')
+    s = s.replace(/\bground \(minced\) /gi, 'minced ').replace(/\s*\((?:ground|minced) (?:beef|pork|turkey|chicken|lamb)\)/gi, '')
       .replace(/\bground (beef|pork|turkey|chicken|lamb)\b/gi, '$1 mince')
       .replace(/cilantro\s*\/\s*coriander|coriander\s*\/\s*cilantro/gi, 'coriander').replace(/\/\s*cilantro\b/gi, '').replace(/\bcilantro\b/gi, 'coriander')
       .replace(/\s*\/\s*kosher salt\b/gi, '').replace(/\bkosher salt\b/gi, 'sea salt')
@@ -553,7 +554,7 @@
       .replace(/\bzucchinis?\b/gi, function (w) { return /s$/i.test(w) ? 'courgettes' : 'courgette'; })
       .replace(/\beggplants?\b/gi, function (w) { return /s$/i.test(w) ? 'aubergines' : 'aubergine'; })
       .replace(/\bscallions?\b/gi, 'spring onions').replace(/\bred capsicum\b/gi, 'red pepper').replace(/\bcapsicums?\b/gi, 'pepper')
-      .replace(/\bheavy cream\b/gi, 'double cream').replace(/\bstick blender\b/gi, 'hand blender')
+      .replace(/\bcanola\b/gi, 'rapeseed').replace(/\bheavy cream\b/gi, 'double cream').replace(/\bstick blender\b/gi, 'hand blender')
       .replace(/\b(?:frying pan|pan) or (?:deep )?skillet\b/gi, 'frying pan').replace(/\bskillet\b/gi, 'frying pan')
       .replace(/\bbroil(?:er)?\b/gi, 'grill')
       .replace(/\bcans\b/gi, 'tins').replace(/\bcan(?= (?:of |chopped|plum|black|butter|kidney|cannellini|chickpea|coconut|tomato|sweetcorn|tuna))/gi, 'tin').replace(/\s{2,}/g, ' ').replace(/\b1 x (\d+g) tins\b/gi, '1 x $1 tin').replace(/\s+([,.)])/g, '$1').replace(/\s+\*\*(?=[\s,.)]|$)/g, '**').trim();
@@ -564,6 +565,7 @@
     var o = Object.assign({}, r);
     if (Array.isArray(o.ingredients)) o.ingredients = o.ingredients.map(ukText);
     if (Array.isArray(o.steps)) o.steps = o.steps.map(ukText);
+    if (typeof o.blurb === 'string') o.blurb = ukText(o.blurb);
     try { Object.defineProperty(o, '_uk', { value: true }); } catch (e) {}
     return o;
   }
@@ -892,18 +894,86 @@
   function parseHash() {
     var x = (location.hash || '').slice(1);
     if (x.indexOf('r-') === 0 && x.length > 2) return { detail: x.slice(2) };
+    if (x.indexOf('share=') === 0) return { share: x.slice(6) };
     if (x === 'friends') return { view: 'family' };
     if (['recipes', 'diary', 'shop', 'me', 'week', 'family'].indexOf(x) >= 0) return { view: x };
     return {};
   }
   function route() {
     var p = parseHash();
+    if (p.share) { state.detail = null; state.view = 'shared'; state.shared = { loading: true }; render(true);
+      unpackRecipe(p.share).then(function (r) { state.shared = r ? { r: r } : { bad: true }; render(true); }); return; }
+    if (state.view === 'shared' && !p.view) state.view = 'recipes';
     state.detail = p.detail || null;
     if (p.view) state.view = p.view;
     render(true);
   }
   function go(view) { location.hash = view; }
   function openDetail(key) { location.hash = 'r-' + key; }
+  // ---------- sending a recipe to someone ----------
+  // The whole recipe travels inside the link, so it opens for anyone, even an invented dish they don't have.
+  var APP_URL = 'https://patioplease.github.io/dinner-planner/';
+  function b64u(bytes) { var s = ''; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function unb64u(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), out = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return out; }
+  async function packRecipe(r, key) {
+    var o = { v: 1, slug: key, name: r.name, blurb: r.blurb || '', tags: (r.tags || []).slice(0, 4), time: r.time || '', serves: r.serves || '',
+      ingredients: r.ingredients || [], steps: r.steps || [] };
+    var meta = meals.get(key) || {}, src = r.source || meta.source;
+    if (src && /^https:\/\//.test(src.url || '')) o.source = { url: src.url, site: src.site || '', author: src.author || '' };
+    if (typeof meta.photo === 'string' && /^[A-Za-z0-9_-]+\.jpg$/.test(meta.photo)) o.photo = meta.photo;
+    var raw = new TextEncoder().encode(JSON.stringify(o));
+    if (window.CompressionStream) {
+      try { var z = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); return APP_URL + '#share=z' + b64u(z); } catch (e) { /* plain below */ }
+    }
+    return APP_URL + '#share=j' + b64u(raw);
+  }
+  async function unpackRecipe(s) {
+    try {
+      var bytes = unb64u(s.slice(1));
+      if (s[0] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      var o = JSON.parse(new TextDecoder().decode(bytes));
+      if (!o || typeof o.name !== 'string' || !Array.isArray(o.steps)) return null;
+      var str = function (a) { return Array.isArray(a) ? a.map(String).slice(0, 60) : []; };
+      return ukRecipe({ slug: String(o.slug || '').replace(/[^a-z0-9-]/gi, '').slice(0, 80) || slugify(o.name), name: o.name.slice(0, 120), blurb: String(o.blurb || '').slice(0, 300),
+        tags: str(o.tags).slice(0, 4), time: String(o.time || '').slice(0, 30), serves: String(o.serves || '').slice(0, 30), ingredients: str(o.ingredients), steps: str(o.steps),
+        source: o.source && /^https:\/\//.test(o.source.url || '') ? { url: String(o.source.url), site: String(o.source.site || ''), author: String(o.source.author || '') } : null,
+        photo: typeof o.photo === 'string' && /^[A-Za-z0-9_-]+\.jpg$/.test(o.photo) ? o.photo : null });
+    } catch (e) { return null; }
+  }
+  function slugify(n) { return String(n).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'shared-recipe'; }
+  async function sendRecipe(r, key, btn) {
+    var label = btn.querySelector('span'), url = await packRecipe(r, key);
+    var text = r.name + ' - a recipe from Dinnerboxd';
+    if (navigator.share) { try { await navigator.share({ title: r.name, text: text, url: url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(url); label.textContent = 'Link copied'; }
+    catch (e) { state.shareUrl = url; render(); return; }
+    setTimeout(function () { label.textContent = 'Send to someone'; }, 2500);
+  }
+  function sharedView() {
+    var s = state.shared || {}, wrap = h('div', { class: 'stack' }, h('div', null, h('button', { type: 'button', class: 'back', onclick: function () { go('recipes'); } }, icon('left'), 'Recipes')));
+    if (s.loading) { wrap.append(h('p', { class: 'muted', text: 'Opening the recipe...' })); return wrap; }
+    if (s.bad || !s.r) { wrap.append(h('div', { class: 'empty' }, h('h2', { text: 'That link didn’t open' }), h('p', { text: 'It may have been cut short when it was sent. Ask for it again.' }))); return wrap; }
+    var r = s.r, have = meals.get(r.slug), same = have && have.name === r.name;
+    wrap.append(h('p', { class: 'cap', text: 'Someone sent you a recipe' }));
+    wrap.append(h('div', { class: 'd-head' }, poster(r), h('div', null, h('h1', { text: r.name }),
+      h('p', { class: 'd-meta', text: [r.time, r.serves].filter(Boolean).join(' · ') }))));
+    if (r.blurb) wrap.append(h('p', { class: 'blurb', text: r.blurb }));
+    wrap.append(h('button', { type: 'button', class: 'go', onclick: function () {
+      var key = r.slug; if (have && !same) { var i = 2; while (meals.has(key + '-' + i)) i++; key = key + '-' + i; }
+      if (!same) {
+        var doc = { name: r.name, blurb: r.blurb, tags: r.tags, time: r.time, serves: r.serves, ingredients: r.ingredients, steps: r.steps, rating: null, stars: null, cooked: [], timesPlanned: 0, lastPlanned: null, sharedIn: new Date().toISOString() };
+        if (r.source) doc.source = r.source; if (r.photo) doc.photo = r.photo;
+        meals.set(key, doc); tasteCache = null; borrowCache = {}; if (refs) queue(function () { return refs.meals.doc(key).set(doc); });
+      }
+      state.shared = null; openDetail(key);
+    } }, icon('heart'), h('span', { text: same ? 'Open in my recipes' : 'Save to my recipes' })));
+    var ing = h('ul'); r.ingredients.forEach(function (i) { ing.append(h('li', { text: i })); });
+    var steps = h('ol'); r.steps.forEach(function (st) { steps.append(richWithTimers(h('li'), st, r.name, 0)); });
+    wrap.append(h('div', { class: 'recipe' }, h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Ingredients' })), ing,
+      h('div', { style: 'height:20px' }), h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Method' })), steps));
+    return wrap;
+  }
+
   function back() { if (state.navigated) history.back(); else go(state.view); }
 
   // A horizontal row that shows it can scroll: fades at the edge and a round arrow that nudges it along.
@@ -1051,6 +1121,28 @@
     return wrap;
   }
 
+  // ---------- the last three weeks ----------
+  function archivePlan(old) {
+    if (!old || !old.meals || !old.meals.length || !old.createdAt) return;
+    var past = ((profile && profile.pastPlans) || []).filter(function (p) { return p.createdAt !== old.createdAt; });
+    past.unshift({ createdAt: old.createdAt, start: old.start || null, slugs: old.meals.map(function (m) { return m.slug; }) });
+    saveProfile({ pastPlans: past.slice(0, 3) });
+  }
+  function pastWeeks() {
+    var cur = plan && plan.createdAt, out = ((profile && profile.pastPlans) || []).filter(function (p) { return p.createdAt !== cur; }).slice(0, 3);
+    if (out.length < 3) {
+      // Weeks planned before this list existed: dinners planned at the same moment were one week.
+      var seen = {}, groups = {};
+      out.forEach(function (p) { seen[p.createdAt] = 1; p.slugs.forEach(function (s) { seen['s:' + s] = 1; }); });
+      meals.forEach(function (m, k) { var t = m.lastPlanned; if (!t || t === cur || seen[t] || seen['s:' + k]) return; (groups[t] = groups[t] || []).push(k); });
+      var oldest = out.length ? out[out.length - 1].createdAt : '9';
+      Object.keys(groups).filter(function (t) { return groups[t].length >= 2 && t < oldest; }).sort().reverse().slice(0, 3 - out.length)
+        .forEach(function (t) { out.push({ createdAt: t, slugs: groups[t] }); });
+    }
+    return out.map(function (p) { return Object.assign({}, p, { slugs: p.slugs.filter(function (s) { return meals.has(s); }) }); }).filter(function (p) { return p.slugs.length; });
+  }
+  function pastLabel(i) { return i === 0 ? 'Last week' : (i + 1) + ' weeks ago'; }
+
   function recipesView() {
     var all = [];
     meals.forEach(function (v, k) { all.push(Object.assign({ slug: k }, v)); });
@@ -1058,7 +1150,9 @@
     if (!state.filterChosen) state.filter = hasWeek ? 'week' : 'all';
     if (state.filter === 'week' && !hasWeek) state.filter = 'all';
     var weekSlugs = hasWeek ? plan.meals.map(function (x) { return x.slug; }) : [];
-    var filters = (hasWeek ? [['week', 'This week']] : []).concat([['all', 'All'], ['liked', 'Liked'], ['cooked', 'Cooked'], ['unrated', 'Not rated'], ['g:chicken', 'Chicken'], ['g:veggie', 'Veggie'], ['g:fish', 'Fish'], ['g:red meat', 'Beef and lamb'], ['g:pork', 'Pork'], ['quick', 'Quick']]);
+    var past = pastWeeks();
+    if (/^past:/.test(state.filter) && !past[+state.filter.slice(5)]) state.filter = 'all';
+    var filters = (hasWeek ? [['week', 'This week']] : []).concat(past.map(function (p, i) { return ['past:' + i, pastLabel(i)]; })).concat([['all', 'All'], ['liked', 'Liked'], ['cooked', 'Cooked'], ['unrated', 'Not rated'], ['g:chicken', 'Chicken'], ['g:veggie', 'Veggie'], ['g:fish', 'Fish'], ['g:red meat', 'Beef and lamb'], ['g:pork', 'Pork'], ['quick', 'Quick']]);
     var bar = h('div', { class: 'scroller', role: 'group', 'aria-label': 'Filter' });
     filters.forEach(function (f) {
       bar.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(state.filter === f[0]), text: f[1], onclick: function () { state.filter = f[0]; state.filterChosen = true; render(); } }));
@@ -1067,6 +1161,7 @@
     var list = all.filter(function (m) {
       if (q && (String(m.name || '') + ' ' + (m.tags || []).join(' ') + ' ' + (m.ingredients || []).join(' ')).toLowerCase().indexOf(q) < 0) return false;
       if (state.filter === 'week') return weekSlugs.indexOf(m.slug) >= 0;
+      if (/^past:/.test(state.filter)) return past[+state.filter.slice(5)].slugs.indexOf(m.slug) >= 0;
       if (state.filter.indexOf('g:') === 0) { var g = groupOf(m); return state.filter === 'g:fish' ? /fish|seafood/.test(g) : g === state.filter.slice(2); }
       if (state.filter === 'quick') return (parseInt(m.time, 10) || 99) <= 30 && !/hr/.test(m.time || '');
       if (state.filter === 'liked') return m.rating === 'like';
@@ -1075,6 +1170,7 @@
       return true;
     }).sort(function (a, b) {
       if (state.filter === 'week') return (dd[a.slug] || 'z') < (dd[b.slug] || 'z') ? -1 : 1;
+      if (/^past:/.test(state.filter)) { var ps = past[+state.filter.slice(5)].slugs; return ps.indexOf(a.slug) - ps.indexOf(b.slug); }
       return String(a.name).localeCompare(String(b.name));
     });
     var grid = h('div', { class: 'grid' }), shown = state.recipeLimit || 48;
@@ -1092,7 +1188,7 @@
     var week = null;
     return h('div', { class: 'stack' },
       week,
-      h('div', { class: 'sec' }, h('span', { class: 'cap', text: state.filter === 'week' ? 'This week' : 'Recipes' }), h('span', { class: 'muted', text: list.length + (state.filter === 'week' ? ' dinners' : list.length === 1 ? ' recipe' : ' recipes') })),
+      h('div', { class: 'sec' }, h('span', { class: 'cap', text: state.filter === 'week' ? 'This week' : /^past:/.test(state.filter) ? pastLabel(+state.filter.slice(5)) + ' \u00b7 planned ' + fmtDate(past[+state.filter.slice(5)].createdAt.slice(0, 10)) : 'Recipes' }), h('span', { class: 'muted', text: list.length + (state.filter === 'week' || /^past:/.test(state.filter) ? ' dinners' : list.length === 1 ? ' recipe' : ' recipes') })),
       search, bar,
       list.length ? grid : null, more, list.length ? null : h('div', { class: 'empty' }, h('h2', { text: 'Nothing here' }), h('p', { text: state.filter === 'all' ? 'Plan a week and every recipe is saved here.' : 'No recipes match this filter yet.' })));
   }
@@ -1211,7 +1307,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v46 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v47 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1307,12 +1403,19 @@
 
     if (r.steps && r.steps.length) {
       var toolsRow = h('div', { class: 'tools' }, h('button', { type: 'button', class: 'tool go-cook', onclick: function () { openCook(r, factor); } }, icon('play'), h('span', { text: 'Cook mode' })));
+      var sendBtn = h('button', { type: 'button', class: 'tool' }, icon('share'), h('span', { text: 'Send to someone' }));
+      sendBtn.addEventListener('click', function () { sendRecipe(r, key, sendBtn); });
+      toolsRow.append(sendBtn);
       if (tts) {
         var sp = h('button', { type: 'button', class: 'tool', id: 'speak' }, icon('speaker'), h('span', { text: speaking === key ? 'Stop reading' : 'Read it out' }));
         sp.addEventListener('click', function () { toggleSpeak(r); });
         toolsRow.append(sp);
       }
       wrap.append(toolsRow);
+      if (state.shareUrl) {
+        var lk = h('input', { class: 'search', type: 'text', readonly: true, value: state.shareUrl, 'aria-label': 'Link to this recipe' });
+        wrap.append(h('div', null, h('p', { class: 'muted small', text: 'Copy this link and send it:' }), lk)); setTimeout(function () { try { lk.focus(); lk.select(); } catch (e) {} }, 50); state.shareUrl = null;
+      }
       var ing = h('ul'); (r.ingredients || []).forEach(function (i) { ing.append(h('li', { text: scaleLead(i, factor) })); });
       var steps = h('ol'); r.steps.forEach(function (s, si) { steps.append(richWithTimers(h('li'), scaleStep(s, factor), r.name, si + 1)); });
       var pstep = h('div', { class: 'stepper' },
@@ -1389,7 +1492,7 @@
     var y = window.scrollY, v = $('#view');
     v.replaceChildren();
     if (state.sync) v.append(h('p', { class: 'sync', text: state.sync }));
-    var content = state.detail ? detailView(state.detail)
+    var content = state.view === 'shared' && !state.detail ? sharedView() : state.detail ? detailView(state.detail)
       : state.view === 'recipes' ? recipesView()
       : state.view === 'diary' ? diaryView()
       : state.view === 'family' ? familyView()
@@ -2052,6 +2155,7 @@
       var picks = localPick(keys, N), pick = { note: '' };
       var strs = function (a) { return Array.isArray(a) ? a.map(String).filter(Boolean) : []; };
       var createdAt = new Date().toISOString();
+      archivePlan(plan);
       plan = {
         createdAt: createdAt, shop: state.shop, portions: state.portions, listPending: true, start: startChoice(),
         meals: picks.map(function (k) { var v = meals.get(k); return { name: v.name, slug: k, blurb: v.blurb || '', tags: (v.tags || []).slice(0, 3), cookEarly: v.cookEarly === true, time: v.time || '', ingredients: v.ingredients || [], steps: v.steps || [] }; }),
@@ -2199,6 +2303,7 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden && jobGet()) pollJob(); });
 
   async function applyPlan(clean, ctx, fromServer) {
+    archivePlan(plan);
     plan = Object.assign({ createdAt: new Date().toISOString(), shop: ctx.shop, portions: ctx.portions, start: ctx.start || startChoice() }, clean);
     state.favs.clear();
     var snapshot = plan;
