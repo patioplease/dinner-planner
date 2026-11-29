@@ -59,6 +59,8 @@
   .dots { display: inline-flex; }
   .dots i { width: 11px; height: 11px; border-radius: 50%; margin-right: -3px; mix-blend-mode: screen; }
   .dots i:nth-child(1) { background: #E6392E; } .dots i:nth-child(2) { background: #F7931E; } .dots i:nth-child(3) { background: #58B947; }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .dots i { mix-blend-mode: multiply; } }
+  :root[data-theme="light"] .dots i { mix-blend-mode: multiply; }
   .small { font-size: 13px; }
   .card { background: var(--bar); border: 1px solid var(--line); border-radius: 10px; padding: 14px 14px 16px; display: grid; gap: 14px; min-width: 0; }
   .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
@@ -287,6 +289,32 @@
   .portions-row .muted { margin: 0; flex: 1; min-width: 12em; }
   .person-row { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .person-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  /* Who's cooking? profiles */
+  .who { position: fixed; inset: 0; z-index: 80; background: var(--bg); overflow-y: auto; padding: calc(32px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(32px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+  .who-in { max-width: 520px; margin: 0 auto; display: grid; gap: 22px; justify-items: center; text-align: center; }
+  .who h1 { font: 700 30px/1.15 var(--serif); margin: 18px 0 0; text-wrap: balance; }
+  .who .lead { color: var(--muted); margin: -10px 0 0; }
+  .who-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px 14px; width: 100%; } .who-grid .who-tile { width: 104px; }
+  .who-tile { display: grid; justify-items: center; gap: 8px; background: none; border: 0; color: var(--fg); font: 600 14px var(--text); cursor: pointer; padding: 0; min-width: 0; }
+  .who-tile span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who-tile:hover .ava, .who-tile:focus-visible .ava { outline: 3px solid var(--green); outline-offset: 2px; }
+  .ava { width: 96px; height: 96px; border-radius: 14px; display: grid; place-items: center; font-size: 46px; line-height: 1; overflow: hidden; flex: none; background: var(--card); color: #fff; font-weight: 700; }
+  .ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ava.ava-add { border: 2px dashed var(--line); background: transparent; color: var(--muted); font-size: 44px; font-weight: 400; }
+  .ava.sm { width: 28px; height: 28px; border-radius: 7px; font-size: 15px; }
+  .ava.md { width: 44px; height: 44px; border-radius: 10px; font-size: 22px; }
+  .who-form { display: grid; gap: 14px; width: 100%; text-align: left; }
+  .who-form input[type=text] { min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); font: 16px var(--text); }
+  .ava-pick { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .ava-pick button { padding: 0; border: 0; background: none; border-radius: 12px; cursor: pointer; }
+  .ava-pick .ava { width: 60px; height: 60px; border-radius: 12px; font-size: 30px; }
+  .ava-pick button[aria-pressed="true"] .ava { outline: 3px solid var(--green); outline-offset: 2px; }
+  .who-err { color: var(--danger); margin: 0; }
+  .group-row { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 6px; }
+  .group-row .who-tile { font-size: 12px; font-weight: 500; width: 56px; }
+  .group-row .ava { width: 52px; height: 52px; border-radius: 12px; font-size: 26px; }
+  .group-row .me .ava { outline: 2px solid var(--green); outline-offset: 2px; }
+  .feed-who { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
   .fam-form { display: grid; gap: 10px; }
   .fam-form input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--fg); }
   .fav-stars { display: block; font-size: 12px; color: var(--gold, #E2B24C); margin-top: 4px; text-align: center; }
@@ -343,8 +371,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=49"></script>
-<script src="shim.js?v=49"></script>
+<script src="config.js?v=50"></script>
+<script src="shim.js?v=50"></script>
 <script>
 (function () {
   'use strict';
@@ -1309,7 +1337,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v49 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v50 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -2338,6 +2366,124 @@
   }
 
 
+
+  // ---------- profiles: everyone is in the Harrison group ----------
+  // Like Netflix: on first open you pick who you are or add yourself, with a photo or a picture.
+  var GROUP = 'harrison', PEOPLE_CODE = 'group-harrison-people-list';
+  var AVATARS = [['🍝', '#F7931E'], ['🌮', '#E8423A'], ['🥗', '#4FAE45'], ['🍣', '#2D9CDB'], ['🍜', '#9B5DE5'], ['🥘', '#C9962F'], ['🍕', '#E2574C'], ['🍲', '#2FA597'], ['🥐', '#D9822B'], ['🍔', '#6C7A89'], ['🧁', '#E36BA8'], ['🌶️', '#C0392B']];
+  var who = { open: false, mode: 'pick', people: null, err: '', busy: false, draft: null };
+  function personHash(s) { var n = 0; for (var i = 0; i < s.length; i++) n = (n * 31 + s.charCodeAt(i)) >>> 0; return n; }
+  function avatarEl(p, size) {
+    var el = h('span', { class: 'ava' + (size ? ' ' + size : ''), 'aria-hidden': 'true' });
+    if (p && p.photo && famCfg()) { el.append(h('img', { src: photoUrl(PEOPLE_CODE, p.photo), alt: '' })); return el; }
+    var a = p && typeof p.avatar === 'number' && AVATARS[p.avatar] ? AVATARS[p.avatar] : null;
+    if (a) { el.textContent = a[0]; el.style.background = a[1]; return el; }
+    var name = (p && p.name) || '?'; el.textContent = name.charAt(0).toUpperCase(); el.style.background = AVATARS[personHash(name) % AVATARS.length][1]; return el;
+  }
+  function personFor(name) { return (who.people || []).filter(function (p) { return p.name === name; })[0] || { name: name }; }
+  async function peopleLoad() {
+    try { var r = await callDinner({ action: 'backup_load', code: PEOPLE_CODE }); who.people = ((r.data || {}).people || []).filter(function (p) { return p && p.name; }); }
+    catch (e) { if (e && e.error === 'not found') who.people = []; else throw e; }
+    return who.people;
+  }
+  async function peopleSave(list) { await callDinner({ action: 'backup_save', code: PEOPLE_CODE, data: { people: list } }); who.people = list; }
+  function needProfile() { var me = famMe(); return !!(dinnerFn() && famCfg() && !(me.name && me.id && me.code === GROUP)); }
+  function openWho(mode) {
+    who.open = true; who.mode = mode || 'pick'; who.err = '';
+    if (who.mode === 'edit') { var me = famMe(), p = personFor(me.name); who.draft = { id: me.id, name: me.name, avatar: typeof p.avatar === 'number' ? p.avatar : null, photo: p.photo || null }; }
+    else if (who.mode === 'add') who.draft = { name: '', avatar: Math.floor(Math.random() * AVATARS.length), photo: null };
+    paintWho();
+    if (who.people === null || who.mode === 'pick') peopleLoad().then(paintWho, function () { who.err = "Couldn't load the profiles. Check your connection."; paintWho(); });
+  }
+  function closeWho() { who.open = false; who.draft = null; var el = document.getElementById('who'); if (el) el.remove(); state.feed = null; render(); }
+  function becomePerson(p) {
+    var me = famMe(), old = me.code && me.code !== GROUP ? me.code : me.oldCode;
+    lsSet('dinner-family', JSON.stringify({ name: p.name, id: p.id, code: GROUP, oldCode: old || undefined }));
+    closeWho();
+  }
+  async function resizeSquare(file) {
+    var url = URL.createObjectURL(file);
+    try {
+      var img = await new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = rej; i.src = url; });
+      var s = Math.min(img.width, img.height), c = document.createElement('canvas'); c.width = c.height = 320;
+      c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 320, 320);
+      return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+    } finally { URL.revokeObjectURL(url); }
+  }
+  function paintWho() {
+    var old = document.getElementById('who'); if (old) old.remove();
+    if (!who.open) return;
+    var box = h('div', { class: 'who-in' }), root = h('div', { class: 'who', id: 'who', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'who-title' }, box);
+    box.append(h('span', { class: 'brand' }, h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), 'Dinnerboxd'));
+    if (who.mode === 'pick') {
+      box.append(h('h1', { id: 'who-title', text: 'Who’s cooking?' }), h('p', { class: 'lead', text: 'Everyone here is in the Harrison group, so you see what each other cooks and loves.' }));
+      var grid = h('div', { class: 'who-grid' });
+      if (who.people === null && !who.err) box.append(h('p', { class: 'muted', text: 'Loading profiles...' }));
+      (who.people || []).forEach(function (p) { grid.append(h('button', { type: 'button', class: 'who-tile', onclick: function () { becomePerson(p); } }, avatarEl(p), h('span', { text: p.name }))); });
+      grid.append(h('button', { type: 'button', class: 'who-tile', onclick: function () { openWho('add'); } }, h('span', { class: 'ava ava-add', 'aria-hidden': 'true', text: '+' }), h('span', { text: 'Add profile' })));
+      box.append(grid);
+      if (who.err) box.append(h('p', { class: 'who-err', text: who.err }), h('button', { type: 'button', class: 'pill', text: 'Try again', onclick: function () { openWho('pick'); } }));
+      if (!needProfile()) box.append(h('button', { type: 'button', class: 'link', text: 'Cancel', onclick: closeWho }));
+    } else {
+      var d = who.draft, editing = who.mode === 'edit';
+      box.append(h('h1', { id: 'who-title', text: editing ? 'Edit your profile' : 'Add a profile' }));
+      var preview = avatarEl({ name: d.name || '?', avatar: d.photo ? null : d.avatar, photo: d.photo });
+      box.append(preview);
+      var nameIn = h('input', { type: 'text', id: 'who-name', value: d.name, placeholder: 'Your name', 'aria-label': 'Your name', maxlength: '24', autocomplete: 'given-name' });
+      nameIn.addEventListener('input', function () { d.name = nameIn.value; });
+      var pick = h('div', { class: 'ava-pick', role: 'group', 'aria-label': 'Choose a picture' });
+      AVATARS.forEach(function (a, i) {
+        pick.append(h('button', { type: 'button', 'aria-label': 'Picture ' + (i + 1), 'aria-pressed': String(!d.photo && d.avatar === i), onclick: function () { d.avatar = i; d.photo = null; d.name = nameIn.value; paintWho(); } }, avatarEl({ avatar: i }, '')));
+      });
+      var file = h('input', { type: 'file', accept: 'image/*', hidden: true });
+      file.addEventListener('change', async function () {
+        if (!file.files || !file.files[0]) return;
+        who.busy = true; who.err = ''; d.name = nameIn.value; paintWho();
+        try {
+          var b64 = await resizeSquare(file.files[0]), id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+          await callDinner({ action: 'photo_put', code: PEOPLE_CODE, id: id, b64: b64 });
+          d.photo = id;
+        } catch (e) { who.err = "Couldn't upload that photo. Try another, or pick a picture."; }
+        who.busy = false; paintWho();
+      });
+      var upload = h('button', { type: 'button', class: 'pill', onclick: function () { file.click(); } }, icon('camera'), h('span', { text: who.busy ? 'Uploading...' : (d.photo ? 'Change photo' : 'Upload a photo') }));
+      upload.disabled = who.busy;
+      var form = h('form', { class: 'who-form', onsubmit: async function (ev) {
+        ev.preventDefault();
+        var name = nameIn.value.trim().replace(/\s+/g, ' ').slice(0, 24);
+        if (!name) { who.err = 'Add your name.'; paintWho(); return; }
+        who.busy = true; who.err = ''; paintWho();
+        try {
+          var list = (await peopleLoad()).slice(), mine = editing ? list.filter(function (p) { return p.id === d.id; })[0] : null;
+          var clash = list.filter(function (p) { return p.name.toLowerCase() === name.toLowerCase() && (!mine || p.id !== mine.id); })[0];
+          if (clash) { who.busy = false; who.err = 'There’s already a profile called ' + clash.name + '. If that’s you, go back and tap it.'; paintWho(); return; }
+          var person = { id: (mine && mine.id) || d.id || ('u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), name: name, avatar: d.photo ? null : d.avatar, photo: d.photo || null, at: (mine && mine.at) || new Date().toISOString() };
+          list = list.filter(function (p) { return p.id !== person.id; }).concat([person]);
+          await peopleSave(list);
+          who.busy = false; becomePerson(person);
+        } catch (e) { who.busy = false; who.err = "Couldn't save your profile. Check your connection and try again."; paintWho(); }
+      } }, nameIn,
+        h('p', { class: 'cap', style: 'margin:6px 0 0;text-align:center', text: 'Pick a picture or use your own photo' }), pick,
+        h('div', { style: 'display:flex;justify-content:center' }, upload, file),
+        who.err ? h('p', { class: 'who-err', text: who.err }) : null,
+        h('button', { type: 'submit', class: 'go', disabled: who.busy }, editing ? 'Save' : 'Done'));
+      box.append(form, h('button', { type: 'button', class: 'link', text: 'Back', onclick: function () { if (editing) closeWho(); else openWho('pick'); } }));
+      if (!editing && !d.name) setTimeout(function () { var n = document.getElementById('who-name'); if (n) n.focus(); }, 50);
+    }
+    document.body.append(root);
+  }
+  // Phones that joined with a friends code before profiles existed: move them into the Harrison group as themselves.
+  async function migrateFamily() {
+    var me = famMe();
+    if (!me.name || (me.id && me.code === GROUP) || !dinnerFn()) return false;
+    try {
+      var list = (await peopleLoad()).slice(), p = list.filter(function (x) { return x.name.toLowerCase() === me.name.toLowerCase(); })[0];
+      if (!p) { p = { id: 'u' + Date.now().toString(36), name: me.name, avatar: personHash(me.name) % AVATARS.length, photo: null, at: new Date().toISOString() }; list.push(p); await peopleSave(list); }
+      lsSet('dinner-family', JSON.stringify({ name: p.name, id: p.id, code: GROUP, oldCode: me.code && me.code !== GROUP ? me.code : me.oldCode }));
+      return true;
+    } catch (e) { return false; }
+  }
+
   // ---------- family feed ----------
   function famCfg() { var c = window.DINNER_CONFIG || {}; return c.supabaseUrl && c.supabaseKey ? c : null; }
   function famMe() { try { return JSON.parse(lsGet('dinner-family') || '{}') || {}; } catch (e) { return {}; } }
@@ -2369,9 +2515,10 @@
     if (!c || !me.code || state.feedBusy) return;
     state.feedBusy = true; state.feedErr = ''; render();
     try {
-      var r = await fetch(c.supabaseUrl.replace(/\/$/, '') + '/rest/v1/activity?select=*&order=created_at.desc&limit=100&family=eq.' + encodeURIComponent(me.code), { headers: famHeaders(c) });
+      var r = await fetch(c.supabaseUrl.replace(/\/$/, '') + '/rest/v1/activity?select=*&order=created_at.desc&limit=100&family=' + (me.oldCode ? 'in.(' + encodeURIComponent(me.code) + ',' + encodeURIComponent(me.oldCode) + ')' : 'eq.' + encodeURIComponent(me.code)), { headers: famHeaders(c) });
       if (!r.ok) throw new Error(r.status);
       state.feed = await r.json();
+      if (who.people === null) peopleLoad().then(render, function () {});
     } catch (e) { state.feedErr = "Couldn't load the friends feed. Check your connection and try again."; }
     state.feedBusy = false; render();
   }
@@ -2382,17 +2529,6 @@
     return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   }
   function starsText(n) { return n ? '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n) : ''; }
-  function familySetup() {
-    var me = famMe();
-    var nameIn = h('input', { type: 'text', id: 'fam-name', value: me.name || '', placeholder: 'Your name, e.g. Reuben', 'aria-label': 'Your name', autocomplete: 'off' });
-    var codeIn = h('input', { type: 'text', id: 'fam-code', value: me.code || '', placeholder: 'Friends code, e.g. harrison', 'aria-label': 'Friends code', autocomplete: 'off', autocapitalize: 'off' });
-    return h('form', { class: 'fam-form', onsubmit: function (ev) {
-      ev.preventDefault();
-      var n = nameIn.value.trim().slice(0, 24), cd = codeIn.value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
-      if (!n || cd.length < 6) { state.feedErr = 'Add your name and a friends code of at least 6 letters or numbers.'; render(); return; }
-      lsSet('dinner-family', JSON.stringify({ name: n, code: cd })); state.feed = null; state.feedErr = ''; loadFeed();
-    } }, h('p', { class: 'muted', text: 'Everyone in your group uses the same friends code. Share it with them along with the app link.' }), nameIn, codeIn, h('button', { type: 'submit', class: 'go' }, 'Join friends'));
-  }
   function cookThisBtn(slugKey, dish) {
     if (!meals.has(slugKey)) return null;
     var inPlan = plan && plan.meals.some(function (x) { return x.slug === slugKey; });
@@ -2411,9 +2547,17 @@
   }
   function familyView() {
     var wrap = h('div', { class: 'stack' }), c = famCfg(), me = famMe();
-    wrap.append(h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'Friends' }), me.code ? h('span', { class: 'muted', text: me.name + ' · ' + me.code }) : null));
+    wrap.append(h('div', { class: 'sec' }, h('span', { class: 'cap', text: 'The Harrisons' }), me.name ? h('button', { type: 'button', class: 'link', text: 'Switch profile', onclick: function () { openWho('pick'); } }) : null));
+    if (me.name && who.people && who.people.length) {
+      var row = h('div', { class: 'group-row', role: 'list', 'aria-label': 'People in the group' });
+      who.people.slice().sort(function (a, b) { return (b.name === me.name) - (a.name === me.name); }).forEach(function (p) {
+        var mine = p.name === me.name;
+        row.append(h('button', { type: 'button', class: 'who-tile' + (mine ? ' me' : ''), role: 'listitem', 'aria-label': mine ? 'You: ' + p.name + '. Edit your profile' : p.name, onclick: mine ? function () { openWho('edit'); } : null }, avatarEl(p), h('span', { text: mine ? 'You' : p.name })));
+      });
+      wrap.append(row);
+    }
     if (!c) { wrap.append(h('div', { class: 'empty' }, h('h2', { text: 'Friends sharing is almost ready' }), h('p', { text: "It needs a free online database to share cooking between phones. Once it's set up, you'll see here what everyone is cooking and rating." }))); return wrap; }
-    if (!me.code || !me.name) { wrap.append(familySetup()); if (state.feedErr) wrap.append(h('p', { class: 'status err', text: state.feedErr })); return wrap; }
+    if (!me.code || !me.name) { wrap.append(h('div', { class: 'empty' }, h('h2', { text: 'Add your profile' }), h('p', { text: 'Pick a name and picture and you\u2019re in the Harrison group.' }), h('button', { type: 'button', class: 'go', onclick: function () { openWho('pick'); } }, 'Add profile'))); return wrap; }
     if (state.feed === null && !state.feedBusy && !state.feedErr) setTimeout(loadFeed, 0);
     // "Won't have again" only counts from someone who actually cooked the dish.
     var cookedBy = {}; (state.feed || []).forEach(function (e) { if (e.action === 'cooked') cookedBy[e.slug + '|' + e.person] = 1; });
@@ -2452,17 +2596,17 @@
     var list = h('ul', { class: 'feed' });
     feed.forEach(function (e) {
       var m = Object.assign({ name: e.dish }, meals.get(e.slug) || {}, { slug: e.slug });
-      var who = e.person === me.name ? 'You' : e.person;
+      var whoName = e.person === me.name ? 'You' : e.person;
       var verb = e.action === 'cooked' ? 'cooked' : e.action === 'rated' ? 'rated' : e.action === 'loved' ? 'loved' : 'won\'t have again';
       list.append(h('li', null, h('button', { type: 'button', class: 'feed-item', onclick: function () { if (meals.has(e.slug)) openDetail(e.slug); } },
         poster(m, 'mini'),
         h('div', { style: 'min-width:0' },
-          h('p', null, h('strong', { text: who }), document.createTextNode(' ' + verb + ' '), h('span', { class: 'dish', text: e.dish })),
+          h('p', null, h('span', { class: 'feed-who' }, avatarEl(personFor(e.person), 'sm'), h('strong', { text: whoName })), document.createTextNode(' ' + verb + ' '), h('span', { class: 'dish', text: e.dish })),
           h('p', { class: 'muted' }, (e.stars ? h('span', { class: 'gold', text: starsText(e.stars) + '  ' }) : null), document.createTextNode(ago(e.created_at))))),
         e.person !== me.name && e.action !== 'not again' ? cookThisBtn(e.slug, e.dish) : null));
     });
     wrap.append(list);
-    wrap.append(h('button', { type: 'button', class: 'link', onclick: function () { lsSet('dinner-family', '{}'); state.feed = null; render(); } }, 'Change name or friends code'));
+    wrap.append(h('button', { type: 'button', class: 'link', onclick: function () { openWho('edit'); } }, 'Edit my name or picture'));
     return wrap;
   }
 
@@ -2578,6 +2722,7 @@
       state.sync = "Saving is off in this view, so ratings and tastes won't be remembered.";
     }
     render();
+    migrateFamily().then(function (moved) { if (moved) { state.feed = null; render(); } else if (needProfile()) openWho('pick'); });
     if (jobGet()) setTimeout(pollJob, 1200); // an invent that finished while the app was closed
     setTimeout(function () { backupNow(false); }, 8000);
   }
