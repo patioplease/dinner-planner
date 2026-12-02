@@ -33,13 +33,6 @@
     --text: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     color-scheme: dark;
   }
-  @media (prefers-color-scheme: light) {
-    :root:not([data-theme="dark"]) {
-      --bg: #F3F5F7; --bar: #FFFFFF; --card: #FFFFFF; --line: #D8DFE6; --fg: #14181C; --muted: #5A6A7A;
-      --green: #C46200; --on-green: #FFFFFF; --love: #C8302A; --orange: #D45F00; --blue: #0E7FB0; --danger: #C23B2C; --focus: #1B6FD1;
-      color-scheme: light;
-    }
-  }
   :root[data-theme="light"] {
     --bg: #F3F5F7; --bar: #FFFFFF; --card: #FFFFFF; --line: #D8DFE6; --fg: #14181C; --muted: #5A6A7A;
     --green: #C46200; --on-green: #FFFFFF; --love: #C8302A; --orange: #D45F00; --blue: #0E7FB0; --danger: #C23B2C; --focus: #1B6FD1;
@@ -59,7 +52,6 @@
   .dots { display: inline-flex; }
   .dots i { width: 11px; height: 11px; border-radius: 50%; margin-right: -3px; mix-blend-mode: screen; }
   .dots i:nth-child(1) { background: #E6392E; } .dots i:nth-child(2) { background: #F7931E; } .dots i:nth-child(3) { background: #58B947; }
-  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .dots i { mix-blend-mode: multiply; } }
   :root[data-theme="light"] .dots i { mix-blend-mode: multiply; }
   .small { font-size: 13px; }
   .card { background: var(--bar); border: 1px solid var(--line); border-radius: 10px; padding: 14px 14px 16px; display: grid; gap: 14px; min-width: 0; }
@@ -393,8 +385,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=54"></script>
-<script src="shim.js?v=54"></script>
+<script src="config.js?v=55"></script>
+<script src="shim.js?v=55"></script>
 <script>
 (function () {
   'use strict';
@@ -1363,7 +1355,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v54 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v55 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
