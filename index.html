@@ -385,8 +385,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=56"></script>
-<script src="shim.js?v=56"></script>
+<script src="config.js?v=57"></script>
+<script src="shim.js?v=57"></script>
 <script>
 (function () {
   'use strict';
@@ -1143,6 +1143,8 @@
       var sub = h('div', { class: 'pmeta' });
       if (meta.stars) sub.append(starRow(meta.stars));
       if (meta.rating === 'like') sub.append(icon('heart', 'heart'));
+      var broke = breaksRule(r);
+      if (broke) tags.unshift(h('span', { class: 'tag bad', text: 'Has ' + broke }));
       var sel = h('select', { class: 'daypick', 'aria-label': 'Day for ' + pm.name, onchange: function () { setDay(pm.slug, sel.value); } });
       var selBase = plan.start && plan.start > today() ? plan.start : today();
       for (var di = 0; di < 10; di++) { var dk = daysFrom(selBase, di); sel.append(h('option', { value: dk, text: dayLabel(dk) })); }
@@ -1156,6 +1158,8 @@
         h('div', { class: 'row-acts' },
           h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Swap ' + pm.name + ' for something else', 'aria-expanded': String(state.swapMenu === pm.slug), title: 'Swap', onclick: function () { state.swapMenu = state.swapMenu === pm.slug ? null : pm.slug; render(); } }, icon('swap')),
           h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Remove ' + pm.name + ' from this week', title: 'Remove', onclick: function () { removeDish(pm.slug); } }, icon('close')))));
+      if (broke) rows.append(h('div', { class: 'swapmenu' }, h('span', { class: 'muted small', text: 'This has ' + broke + ', which your notes in Me say to avoid.' }),
+        h('button', { type: 'button', class: 'chip', text: 'Swap it', onclick: function () { swapDish(pm.slug, 'rule'); } })));
       if (state.swapMenu === pm.slug) {
         var menu = h('div', { class: 'swapmenu', role: 'group', 'aria-label': 'Swap ' + pm.name + ' for' }, h('span', { class: 'muted small', text: 'Swap for something' }));
         SWAP_WHY.forEach(function (w) { menu.append(h('button', { type: 'button', class: 'chip', text: w[1], onclick: function () { swapDish(pm.slug, w[0]); } })); });
@@ -1355,7 +1359,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v56 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v57 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -1650,10 +1654,73 @@
     api_error: 'Anthropic returned an error. Try again in a moment.',
     too_long: 'The recipes ran too long to finish. Try again with fewer dinners.'
   };
+  // ---------- foods someone won't eat ----------
+  // Read from the notes in Me ("no chicken", "I don't eat pork", "vegetarian") and applied to every pick,
+  // so a dish with that food is never chosen, whatever the scoring or Claude suggests.
+  var FOOD_GROUPS = {
+    meat: ['chicken', 'beef', 'pork', 'lamb', 'turkey', 'duck', 'bacon', 'ham', 'gammon', 'sausage', 'chorizo', 'pancetta', 'prosciutto', 'salami', 'pepperoni', 'mince', 'steak', 'venison', 'meatball', 'nduja', 'black pudding', 'liver', 'veal', 'goat', 'rabbit', 'pheasant', 'pulled pork', 'oxtail', 'brisket', 'lardons'],
+    fish: ['fish', 'salmon', 'cod', 'haddock', 'tuna', 'mackerel', 'sardine', 'anchov', 'trout', 'hake', 'pollock', 'sea bass', 'seabass', 'bream', 'plaice', 'sole', 'monkfish', 'basa', 'tilapia', 'kipper', 'swordfish', 'fish sauce'],
+    seafood: ['prawn', 'shrimp', 'crab', 'lobster', 'mussel', 'clam', 'squid', 'calamar', 'scallop', 'oyster', 'octopus', 'langoustine', 'seafood'],
+    pork: ['pork', 'bacon', 'ham', 'gammon', 'chorizo', 'pancetta', 'prosciutto', 'salami', 'pepperoni', 'nduja', 'lardons', 'sausage'],
+    redmeat: ['beef', 'lamb', 'pork', 'steak', 'mince', 'venison', 'veal', 'goat', 'oxtail', 'brisket', 'bacon', 'ham', 'gammon', 'chorizo', 'sausage'],
+    dairy: ['milk', 'cream', 'butter', 'cheese', 'cheddar', 'mozzarella', 'parmesan', 'feta', 'halloumi', 'yogurt', 'yoghurt', 'mascarpone', 'ricotta', 'paneer', 'gruy', 'creme fraiche', 'crème fraîche', 'ghee', 'burrata', 'stilton', 'brie', 'goats cheese', "goat's cheese", 'soft cheese'],
+    egg: ['egg'],
+    nuts: ['peanut', 'almond', 'cashew', 'walnut', 'pecan', 'pistachio', 'hazelnut', 'pine nut', 'macadamia', 'brazil nut', 'nut butter', 'satay', 'praline'],
+    gluten: ['flour', 'pasta', 'spaghetti', 'penne', 'fusilli', 'linguine', 'tagliatelle', 'orzo', 'lasagne', 'noodle', 'bread', 'breadcrumb', 'panko', 'tortilla', 'wrap', 'pitta', 'naan', 'couscous', 'bulgur', 'barley', 'soy sauce', 'pastry', 'gnocchi', 'udon', 'ciabatta', 'baguette', 'brioche', 'pizza']
+  };
+  var DIETS = { vegetarian: ['meat', 'fish', 'seafood'], veggie: ['meat', 'fish', 'seafood'], vegan: ['meat', 'fish', 'seafood', 'dairy', 'egg', 'honey'], pescatarian: ['meat'], pescetarian: ['meat'] };
+  var NEG = /\b(?:no|not|never|avoid(?:s|ing)?|without|hates?|dislikes?|allergic to|allergy to|intolerant to|can'?t (?:eat|have|stand)|cannot (?:eat|have)|won'?t eat|doesn'?t eat|don'?t (?:eat|like|want)|do not (?:eat|like|want)|nothing with|free from|off)\s+(?:any\s+|eating\s+|having\s+|more\s+)?([a-z][a-z ,&'\/-]*)/gi;
+  var NEG_SKIP = /^(?:more than|too|much|many|longer|later|spicy food|spice|heat|faff|fuss|leftovers?|repeats?|repeating|same)\b/;
+  var banCache = { key: null, terms: [] };
+  function bannedTerms() {
+    var notes = (profile && profile.notes) || [], key = notes.join('|');
+    if (banCache.key === key) return banCache.terms;
+    var groups = {}, terms = {};
+    notes.forEach(function (n) {
+      var t = String(n).toLowerCase().replace(/[’]/g, "'");
+      if (/\bwants variety\b|\buk household\b/.test(t)) return;
+      Object.keys(DIETS).forEach(function (d) {
+        if (new RegExp('\\b' + d + '\\b').test(t) && !new RegExp('\\b(?:not|no|non)[ -]?' + d).test(t)) DIETS[d].forEach(function (g) { groups[g] = 1; });
+      });
+      if (/\bno (?:red )?meat\b|\bdon'?t eat meat\b|\bmeat[- ]free\b/.test(t)) groups[/red meat/.test(t) ? 'redmeat' : 'meat'] = 1;
+      if (/\bdairy[- ]free\b|\blactose\b/.test(t)) groups.dairy = 1;
+      if (/\bgluten[- ]free\b|\bcoeliac\b|\bceliac\b/.test(t)) groups.gluten = 1;
+      if (/\bnut[- ]free\b|\bnut allerg/.test(t)) groups.nuts = 1;
+      var m; NEG.lastIndex = 0;
+      while ((m = NEG.exec(t))) {
+        m[1].split(/,|\/|&|\band\b|\bor\b|\bnor\b/).forEach(function (w) {
+          w = w.replace(/\b(?:please|at all|ever|for me|for us|thanks?|thank you|in anything|in it|anymore|any more|either|really|much|dishes|recipes|meals?)\b.*$/, '').replace(/[^a-z' -]/g, ' ').trim();
+          w = w.replace(/\b(?:but|loves?|likes?|except|apart|although|though|unless|so)\b.*$/, '').trim();
+          if (!w || w.length < 3 || NEG_SKIP.test(w) || DIETS[w]) return;
+          w = w.replace(/^(?:the|any|a|an)\s+/, '').trim();
+          if (/^(?:red )?meat$/.test(w)) { groups[w === 'meat' ? 'meat' : 'redmeat'] = 1; return; }
+          if (/^(?:fish|seafood|shellfish|dairy|eggs?|nuts?|gluten|pork)$/.test(w)) { groups[{ shellfish: 'seafood', eggs: 'egg', nut: 'nuts' }[w] || w] = 1; if (w !== 'fish') return; }
+          var base = w.replace(/ies$/, 'y').replace(/oes$/, 'o').replace(/(sh|ch|x|ss)es$/, '$1').replace(/([^s])s$/, '$1');
+          terms[base.length >= 3 ? base : w] = 1;
+        });
+      }
+    });
+    Object.keys(groups).forEach(function (g) { (FOOD_GROUPS[g] || [g]).forEach(function (w) { terms[w] = 1; }); });
+    banCache = { key: key, terms: Object.keys(terms) };
+    return banCache.terms;
+  }
+  function breaksRule(m) {
+    var terms = bannedTerms(); if (!terms.length || !m) return null;
+    var text = ' ' + [m.name, (m.ingredients || []).join(' | '), (m.tags || []).join(' ')].join(' | ').toLowerCase() + ' ';
+    for (var i = 0; i < terms.length; i++) {
+      var t = terms[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      // "egg" must not match "eggplant"; "ham" must not match "hamburger"... or "graham"; plurals and -s endings are fine.
+      // "no olives" still allows olive oil.
+      var tail = /^olive$/.test(terms[i]) ? '(?! oil)' : '';
+      if (new RegExp("(^|[^a-z])" + t + "(?:s|es|ies)?(?![a-z])" + tail).test(text)) return terms[i];
+    }
+    return null;
+  }
+
   // ---------- planning from the recipe library (fast) ----------
   function libraryKeys() {
     var out = [];
-    meals.forEach(function (m, k) { if (m && m.name && m.steps && m.steps.length && m.rating !== 'dislike') out.push(k); });
+    meals.forEach(function (m, k) { if (m && m.name && m.steps && m.steps.length && m.rating !== 'dislike' && !breaksRule(m)) out.push(k); });
     return out;
   }
   function pickPrompt(keys) {
@@ -2352,6 +2419,16 @@
 
   async function applyPlan(clean, ctx, fromServer) {
     archivePlan(plan);
+    if (clean && Array.isArray(clean.meals) && bannedTerms().length) {
+      var taken = {}; clean.meals.forEach(function (m) { taken[m.slug] = 1; });
+      var spare = libraryKeys().filter(function (k) { return !taken[k]; });
+      clean.meals = clean.meals.map(function (m) {
+        if (!breaksRule(m)) return m;
+        var k = spare.length ? spare.splice(Math.floor(Math.random() * Math.min(spare.length, 30)), 1)[0] : null;
+        var r = k && meals.get(k); if (!r) return null;
+        return Object.assign({}, r, { slug: k, ingredients: r.ingredients, steps: r.steps });
+      }).filter(Boolean);
+    }
     plan = Object.assign({ createdAt: new Date().toISOString(), shop: ctx.shop, portions: ctx.portions, start: ctx.start || startChoice() }, clean);
     state.favs.clear();
     var snapshot = plan;
