@@ -385,8 +385,8 @@
 <main class="wrap" id="view"></main>
 <nav class="nav" aria-label="Sections"><div class="wrap" id="nav"></div></nav>
 
-<script src="config.js?v=57"></script>
-<script src="shim.js?v=57"></script>
+<script src="config.js?v=58"></script>
+<script src="shim.js?v=58"></script>
 <script>
 (function () {
   'use strict';
@@ -1164,6 +1164,12 @@
         var menu = h('div', { class: 'swapmenu', role: 'group', 'aria-label': 'Swap ' + pm.name + ' for' }, h('span', { class: 'muted small', text: 'Swap for something' }));
         SWAP_WHY.forEach(function (w) { menu.append(h('button', { type: 'button', class: 'chip', text: w[1], onclick: function () { swapDish(pm.slug, w[0]); } })); });
         rows.append(menu);
+        var traits = dishTraits(meals.get(pm.slug) || r);
+        if (traits.length) {
+          var menu2 = h('div', { class: 'swapmenu', role: 'group', 'aria-label': 'Swap ' + pm.name + ' for something without' }, h('span', { class: 'muted small', text: 'Or try' }));
+          traits.forEach(function (t) { menu2.append(h('button', { type: 'button', class: 'chip', text: t.label, onclick: function () { swapDish(pm.slug, t.key); } })); });
+          rows.append(menu2);
+        }
       }
     });
     wrap.append(h('div', null,
@@ -1359,7 +1365,7 @@
       missing ? findBtn : null];
     if (finder.running) kids.push(h('button', { type: 'button', class: 'link', onclick: function () { if (finder.ctl) finder.ctl.abort(); } }, 'Stop'));
     if (finder.note) kids.push(h('p', { class: 'note', text: finder.note }));
-    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v57 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
+    kids.push(h('p', { class: 'foot', text: 'Dinnerboxd v58 · ' + nRec + ' recipes · ' + nPhoto + ' with photos' }));
     return h('div', { class: 'settings' }, kids);
   }
 
@@ -2121,6 +2127,37 @@
   }
   function minsOf(m) { var t = String(m.time || ''), h = t.match(/(\d+)\s*hr/), mm = t.match(/(\d+)\s*min/); return (h ? +h[1] * 60 : 0) + (mm ? +mm[1] : 0) || 999; }
   var SWAP_WHY = [['any', 'Surprise me'], ['cheaper', 'Cheaper'], ['quicker', 'Quicker'], ['veggie', 'Veggie'], ['nofish', 'No fish'], ['nomeat', 'No red meat']];
+  // ---------- what a dish is, for "No salmon" / "No pie" swaps ----------
+  var DISH_FORMS = [['pie', /\bpies?\b|\bpasty\b|\bwellington\b/], ['curry', /curry|korma|tikka|masala|dhal|\bdal\b|jalfrezi|vindaloo|rogan|biryani|balti|madras/], ['pasta', /pasta|spaghetti|linguine|penne|rigatoni|tagliatelle|orzo|lasagne|gnocchi|farfalle|macaroni|fusilli|pappardelle|carbonara|bolognese|tagliolini|conchiglie|ravioli|tortellini/],
+    ['soup', /soup|ramen|broth|chowder|pho\b/], ['stir-fry', /stir-?fr/], ['traybake', /tray ?bake|one-tray|sheet pan/], ['risotto', /risotto/], ['salad', /salad/], ['burger', /burger/], ['tacos and wraps', /taco|fajita|burrito|quesadilla|enchilada|wrap/],
+    ['stew', /stew|casserole|tagine|chilli\b|goulash|ragu/], ['noodles', /noodle|chow mein|pad thai|udon|soba/], ['pizza', /pizza|flatbread/], ['bake', /\bbake\b|gratin/], ['fried rice', /fried rice|paella|jambalaya|pilaf|pilau/], ['bowls', /\bbowls?\b/], ['traybake', /roast(?:ed)? .* (?:with|and) .*potato/]];
+  var DISH_PROTEINS = ['salmon', 'cod', 'haddock', 'mackerel', 'tuna', 'prawn', 'trout', 'hake', 'sea bass', 'chicken', 'turkey', 'duck', 'beef', 'steak', 'lamb', 'pork', 'sausage', 'bacon', 'chorizo', 'ham', 'halloumi', 'paneer', 'tofu', 'egg', 'chickpea', 'lentil', 'bean', 'mushroom', 'feta', 'mince'];
+  function dishTraits(m) {
+    if (!m) return [];
+    var name = String(m.name || '').toLowerCase(), ings = (m.ingredients || []).join(' | ').toLowerCase(), out = [], seen = {};
+    function add(kind, v, label) { if (!seen[v] && out.length < 4) { seen[v] = 1; out.push({ key: 'no:' + kind + ':' + v, label: 'No ' + label }); } }
+    // The main protein first, from the name if it says, else the first one in the ingredients.
+    var inName = DISH_PROTEINS.filter(function (p) { return new RegExp('\\b' + p + '(?:e?s)?\\b').test(name); });
+    var main = inName[0] || DISH_PROTEINS.filter(function (p) { return new RegExp('\\b' + p + '(?:e?s)?\\b').test(ings.split('|').slice(0, 4).join(' ')); })[0];
+    if (!main && /\b(?:fish|seafood)\b/.test(name)) add('grp', 'fish', 'fish');
+    if (main) add('ing', main, PLURAL_OK.test(main) || /^(?:salmon|cod|haddock|tuna|trout|hake|sea bass|chicken|turkey|duck|beef|lamb|pork|bacon|chorizo|ham|halloumi|paneer|tofu|feta|mince|mackerel)$/.test(main) ? main : main + 's');
+    DISH_FORMS.forEach(function (f) { if (f[1].test(name)) add('form', f[0], f[0]); });
+    inName.slice(1).forEach(function (p) { add('ing', p, /^(?:egg|bean|chickpea|lentil|mushroom|prawn|sausage)$/.test(p) ? p + 's' : p); });
+    // One unusual ingredient the name mentions (spinach, olives), if there's room.
+    INGREDIENTS.filter(function (w) { return name.indexOf(w) >= 0 && DISH_PROTEINS.indexOf(w) < 0 && !/^(?:rice|pasta|noodle)$/.test(w); }).slice(0, 1)
+      .forEach(function (w) { add('ing', w, PLURAL_OK.test(w) ? w : w + 's'); });
+    return out;
+  }
+  function hasTrait(m, key) {
+    var p = key.split(':'), kind = p[1], v = p.slice(2).join(':');
+    var name = String(m.name || '').toLowerCase();
+    if (kind === 'grp') return /fish|seafood/.test(groupOf(m));
+    if (kind === 'form') { var f = DISH_FORMS.filter(function (x) { return x[0] === v; })[0]; return f ? f[1].test(name) : false; }
+    var text = name + ' | ' + (m.ingredients || []).join(' | ').toLowerCase();
+    // "No chicken" also rules out chicken stock: if they don't want it, they don't want it in the sauce either.
+    return new RegExp('(^|[^a-z])' + v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:e?s)?(?![a-z])').test(text);
+  }
+
   function swapDish(slugKey, why) {
     state.swapMenu = null;
     if (!plan) return;
@@ -2140,9 +2177,10 @@
       if (why === 'veggie') return gg === 'veggie';
       if (why === 'nofish') return !/fish|seafood/.test(gg);
       if (why === 'nomeat') return gg !== 'red meat';
+      if (/^no:/.test(why || '')) return !hasTrait(m, why);
       return true;
     });
-    if (!pool.length) { state.status = why && why !== 'any' ? "Couldn't find a " + ({ cheaper: 'cheaper', quicker: 'quicker', veggie: 'veggie', nofish: 'non-fish', nomeat: 'non-red-meat' }[why] || '') + " swap you haven't had lately. Try another option." : "There's nothing left to swap in. Try removing it instead."; state.statusErr = true; render(); return; }
+    if (!pool.length) { state.status = /^no:/.test(why || '') ? "Couldn't find a swap without that you haven't had lately. Try another option." : why && why !== 'any' ? "Couldn't find a " + ({ cheaper: 'cheaper', quicker: 'quicker', veggie: 'veggie', nofish: 'non-fish', nomeat: 'non-red-meat' }[why] || '') + " swap you haven't had lately. Try another option." : "There's nothing left to swap in. Try removing it instead."; state.statusErr = true; render(); return; }
     if (why && why !== 'any') g = null; // the reason matters more than keeping the same protein
     var sty = {}; plan.meals.forEach(function (x, i) { if (i !== idx) stylesOf(meals.get(x.slug) || x).forEach(function (y) { sty[y] = (sty[y] || 0) + 1; }); });
     function sc(k) { var m = meals.get(k), over = stylesOf(m).some(function (y) { return (sty[y] || 0) >= 2; }); return Math.random() * 2 + (m.timesPlanned ? 0 : 1.5) + Math.max(-3, Math.min(3, affinity(m))) * 0.6 + (groupOf(m) === g ? 4 : 0) - (over ? 5 : 0); }
